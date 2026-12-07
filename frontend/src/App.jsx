@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const CLASSES = ["Epithelial", "Lymphocyte", "Macrophage", "Neutrophil"];
 const CLASS_COLORS = {
@@ -7,9 +7,39 @@ const CLASS_COLORS = {
   Macrophage: "#f59e0b",
   Neutrophil: "#3b82f6",
 };
+const CLASS_FILLS = {
+  Epithelial: "rgba(239, 68, 68, 0.22)",
+  Lymphocyte: "rgba(20, 184, 166, 0.24)",
+  Macrophage: "rgba(245, 158, 11, 0.26)",
+  Neutrophil: "rgba(59, 130, 246, 0.26)",
+};
+
+function Toggle({ label, checked, onChange }) {
+  return (
+    <div className="switch-row" onClick={() => onChange(!checked)}>
+      <span>{label}</span>
+      <div className={`switch ${checked ? "on" : ""}`} />
+    </div>
+  );
+}
+
+function AccordionCard({ title, meta, defaultOpen = true, className = "", children }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className={`card ${className}`}>
+      <button type="button" className="card-header" onClick={() => setOpen((o) => !o)}>
+        <span>{title}</span>
+        <span className="card-header-meta">
+          {meta}
+          <span>{open ? "▾" : "▸"}</span>
+        </span>
+      </button>
+      {open && <div className="card-body">{children}</div>}
+    </div>
+  );
+}
 
 export default function App() {
-  const [health, setHealth] = useState(null);
   const [samples, setSamples] = useState([]);
   const [selectedSample, setSelectedSample] = useState("");
   const [umPerPx, setUmPerPx] = useState("");
@@ -32,31 +62,42 @@ export default function App() {
     Neutrophil: true,
   });
 
-  // Selected nucleus + Grad-CAM
+  // Selected / hovered nucleus + Grad-CAM
   const [selectedNucleus, setSelectedNucleus] = useState(null);
+  const [hoveredInfo, setHoveredInfo] = useState(null);
   const [gradcamData, setGradcamData] = useState(null);
 
   // Canvas pan/zoom state
+  const viewerRef = useRef(null);
   const canvasRef = useRef(null);
   const imgRef = useRef(null);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [view, setView] = useState({ scale: 1, ox: 0, oy: 0 });
   const dragRef = useRef({ active: false, moved: false, sx: 0, sy: 0, ox: 0, oy: 0 });
-
   const fileInputRef = useRef(null);
+
+  const fitToView = useCallback((w, h) => {
+    const el = viewerRef.current || canvasRef.current;
+    if (!el || !w || !h) return;
+    const cw = el.clientWidth;
+    const ch = el.clientHeight;
+    if (!cw || !ch) return;
+    const s = Math.min(cw / w, ch / h) * 0.92;
+    setView({
+      scale: s,
+      ox: (cw - w * s) / 2,
+      oy: (ch - h * s) / 2,
+    });
+  }, []);
 
   const refreshHistory = async () => {
     try {
       const r = await fetch("/api/analyses");
-      if (r.ok) {
-        const d = await r.json();
-        setHistory(d.analyses || []);
-      }
+      if (r.ok) setHistory((await r.json()).analyses || []);
     } catch {}
   };
 
   useEffect(() => {
-    fetch("/api/health").then((r) => r.json()).then(setHealth).catch(() => {});
     fetch("/api/samples")
       .then((r) => r.json())
       .then((d) => {
@@ -68,31 +109,41 @@ export default function App() {
     refreshHistory();
   }, []);
 
+  useEffect(() => {
+    const onResize = () => {
+      if (imgRef.current && imgLoaded) fitToView(imgRef.current.width, imgRef.current.height);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [imgLoaded, fitToView]);
+
+  const inspectNucleus = async (nuc, jobIdOverride = null) => {
+    const jid = jobIdOverride || analysis?.job_id;
+    setSelectedNucleus(nuc);
+    setGradcamData(null);
+    if (!jid) return;
+    const r = await fetch(`/api/analyses/${jid}/nucleus/${nuc.id}/gradcam`);
+    if (r.ok) setGradcamData(await r.json());
+  };
+
   const loadImageForAnalysis = (res) => {
     setAnalysis(res);
-    setSelectedNucleus(null);
-    setGradcamData(null);
+    setHoveredInfo(null);
     setImgLoaded(false);
     const img = new Image();
     img.onload = () => {
       imgRef.current = img;
       setImgLoaded(true);
-      fitToView(img.width, img.height);
+      requestAnimationFrame(() => fitToView(img.width, img.height));
     };
     img.src = res.image_url;
-  };
 
-  const fitToView = (w, h) => {
-    const canvas = canvasRef.current;
-    if (!canvas || !w || !h) return;
-    const cw = canvas.clientWidth || 700;
-    const ch = canvas.clientHeight || 550;
-    const s = Math.min(cw / w, ch / h) * 0.94;
-    setView({
-      scale: s,
-      ox: (cw - w * s) / 2,
-      oy: (ch - h * s) / 2,
-    });
+    if (res.nuclei && res.nuclei.length > 0) {
+      inspectNucleus(res.nuclei[0], res.job_id);
+    } else {
+      setSelectedNucleus(null);
+      setGradcamData(null);
+    }
   };
 
   const runAnalysis = async (formData) => {
@@ -101,10 +152,7 @@ export default function App() {
     try {
       if (umPerPx.trim()) formData.append("um_per_px", umPerPx.trim());
       const r = await fetch("/api/analyze", { method: "POST", body: formData });
-      if (!r.ok) {
-        const txt = await r.text();
-        throw new Error(txt || "Analysis failed");
-      }
+      if (!r.ok) throw new Error((await r.text()) || "Analysis failed");
       const res = await r.json();
       loadImageForAnalysis(res);
       refreshHistory();
@@ -141,14 +189,6 @@ export default function App() {
     }
   };
 
-  const inspectNucleus = async (nuc) => {
-    setSelectedNucleus(nuc);
-    setGradcamData(null);
-    if (!analysis) return;
-    const r = await fetch(`/api/analyses/${analysis.job_id}/nucleus/${nuc.id}/gradcam`);
-    if (r.ok) setGradcamData(await r.json());
-  };
-
   const filteredNuclei = useMemo(() => {
     if (!analysis) return [];
     return analysis.nuclei.filter((n) => {
@@ -158,7 +198,6 @@ export default function App() {
     });
   }, [analysis, visibleClasses, hideBelowConf, minConf]);
 
-  // Draw canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     const img = imgRef.current;
@@ -179,76 +218,71 @@ export default function App() {
     ctx.scale(view.scale, view.scale);
     ctx.drawImage(img, 0, 0);
 
-    // Spatial graph edges
     if (showEdges && analysis.edges) {
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
-      ctx.lineWidth = 1 / view.scale;
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.38)";
+      ctx.lineWidth = 1.1 / view.scale;
       ctx.beginPath();
       for (const [a, b] of analysis.edges) {
         const na = analysis.nuclei[a];
         const nb = analysis.nuclei[b];
         if (!na || !nb) continue;
         if (!visibleClasses[na.cell_type] || !visibleClasses[nb.cell_type]) continue;
+        if (hideBelowConf && (na.confidence < minConf || nb.confidence < minConf)) continue;
         ctx.moveTo(na.cx, na.cy);
         ctx.lineTo(nb.cx, nb.cy);
       }
       ctx.stroke();
     }
 
-    // Nucleus polygons & centroids
     for (const n of filteredNuclei) {
       const col = CLASS_COLORS[n.cell_type];
+      const fill = CLASS_FILLS[n.cell_type];
       const isUnc = n.confidence < minConf || n.uncertain;
+      const isSel = selectedNucleus && selectedNucleus.id === n.id;
+      const isHov = hoveredInfo && hoveredInfo.nuc.id === n.id;
 
       if (showPolygons && n.polygon && n.polygon.length > 2) {
         ctx.beginPath();
         ctx.moveTo(n.polygon[0][0], n.polygon[0][1]);
-        for (let i = 1; i < n.polygon.length; i++) {
-          ctx.lineTo(n.polygon[i][0], n.polygon[i][1]);
-        }
+        for (let i = 1; i < n.polygon.length; i++) ctx.lineTo(n.polygon[i][0], n.polygon[i][1]);
         ctx.closePath();
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 1.4 / view.scale;
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = isSel ? "#ffffff" : col;
+        ctx.lineWidth = (isSel ? 2.6 : 1.3) / view.scale;
         ctx.stroke();
       }
 
       if (showCentroids) {
         ctx.beginPath();
-        ctx.arc(n.cx, n.cy, 2.8 / Math.sqrt(view.scale), 0, Math.PI * 2);
+        ctx.arc(n.cx, n.cy, 2.3 / Math.sqrt(view.scale), 0, Math.PI * 2);
         ctx.fillStyle = col;
         ctx.fill();
       }
 
       if (flagUncertain && isUnc) {
         ctx.beginPath();
-        ctx.arc(n.cx, n.cy, 6 / Math.sqrt(view.scale), 0, Math.PI * 2);
+        ctx.arc(n.cx, n.cy, 5.5 / Math.sqrt(view.scale), 0, Math.PI * 2);
         ctx.strokeStyle = "#e879f9";
-        ctx.lineWidth = 1.6 / view.scale;
+        ctx.lineWidth = 1.4 / view.scale;
         ctx.stroke();
       }
 
-      if (selectedNucleus && selectedNucleus.id === n.id) {
+      if (isSel || isHov) {
         ctx.beginPath();
         ctx.arc(n.cx, n.cy, 9 / Math.sqrt(view.scale), 0, Math.PI * 2);
         ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2.2 / view.scale;
+        ctx.lineWidth = 2.0 / view.scale;
         ctx.stroke();
       }
     }
 
     ctx.restore();
-  }, [analysis, imgLoaded, view, filteredNuclei, showPolygons, showCentroids, showEdges, flagUncertain, minConf, selectedNucleus, visibleClasses]);
+  }, [analysis, imgLoaded, view, filteredNuclei, showPolygons, showCentroids, showEdges, flagUncertain, minConf, hideBelowConf, selectedNucleus, hoveredInfo, visibleClasses]);
 
-  const onWheel = (e) => {
-    e.preventDefault();
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
-    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+  const zoomAt = (factor, mx, my) => {
     setView((v) => {
-      const nextScale = Math.min(Math.max(v.scale * factor, 0.2), 16);
+      const nextScale = Math.min(Math.max(v.scale * factor, 0.25), 16);
       const ratio = nextScale / v.scale;
       return {
         scale: nextScale,
@@ -258,57 +292,73 @@ export default function App() {
     });
   };
 
+  const onWheel = (e) => {
+    e.preventDefault();
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - rect.left, e.clientY - rect.top);
+  };
+
   const onMouseDown = (e) => {
     dragRef.current = { active: true, moved: false, sx: e.clientX, sy: e.clientY, ox: view.ox, oy: view.oy };
   };
 
   const onMouseMove = (e) => {
-    if (!dragRef.current.active) return;
-    const dx = e.clientX - dragRef.current.sx;
-    const dy = e.clientY - dragRef.current.sy;
-    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragRef.current.moved = true;
-    setView((v) => ({ ...v, ox: dragRef.current.ox + dx, oy: dragRef.current.oy + dy }));
+    if (dragRef.current.active) {
+      const dx = e.clientX - dragRef.current.sx;
+      const dy = e.clientY - dragRef.current.sy;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragRef.current.moved = true;
+      setView((v) => ({ ...v, ox: dragRef.current.ox + dx, oy: dragRef.current.oy + dy }));
+      return;
+    }
+    if (!analysis || !canvasRef.current) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const ix = (px - view.ox) / view.scale;
+    const iy = (py - view.oy) / view.scale;
+    let best = null;
+    let bestD = 14 / Math.max(view.scale, 0.5);
+    for (const n of filteredNuclei) {
+      const d = Math.hypot(n.cx - ix, n.cy - iy);
+      if (d < bestD) { bestD = d; best = n; }
+    }
+    setHoveredInfo(best ? { nuc: best, x: px + 12, y: py - 10 } : null);
   };
 
   const onMouseUp = (e) => {
     const wasClick = dragRef.current.active && !dragRef.current.moved;
     dragRef.current.active = false;
     if (!wasClick || !analysis || !canvasRef.current) return;
-
     const rect = canvasRef.current.getBoundingClientRect();
     const ix = (e.clientX - rect.left - view.ox) / view.scale;
     const iy = (e.clientY - rect.top - view.oy) / view.scale;
-
     let best = null;
     let bestD = 18 / Math.max(view.scale, 0.5);
     for (const n of filteredNuclei) {
       const d = Math.hypot(n.cx - ix, n.cy - iy);
-      if (d < bestD) {
-        bestD = d;
-        best = n;
-      }
+      if (d < bestD) { bestD = d; best = n; }
     }
     if (best) inspectNucleus(best);
   };
 
   const sp = analysis?.spatial_metrics;
+  const totalCells = analysis?.summary?.total_cells || 0;
 
   return (
     <div className="app-shell">
       <header className="topbar">
         <div className="brand">
+          <div className="brand-logo">PG</div>
           <h1>PathoGraph-CV</h1>
-          <span className="badge">Research Prototype — Not For Clinical Diagnosis</span>
-          {health && (
-            <span className="badge badge-info">
-              {health.gpu_name || health.device} · {health.models.cell_ensemble_count}-Seed Ensemble
-            </span>
-          )}
+          <span className="pill pill-warn">Research Prototype</span>
         </div>
+
         <div className="controls">
           <input ref={fileInputRef} type="file" accept=".png,.jpg,.jpeg,.tif,.tiff" hidden onChange={handleUpload} />
           <button className="btn btn-primary" disabled={loading} onClick={() => fileInputRef.current?.click()}>
-            {loading ? "Analyzing..." : "Upload Tissue Image"}
+            {loading ? "Analyzing..." : "+ Upload Image"}
           </button>
           {samples.length > 0 && (
             <>
@@ -326,7 +376,7 @@ export default function App() {
           )}
           <input
             className="input"
-            style={{ width: 92 }}
+            style={{ width: 100 }}
             placeholder="um/px opt."
             value={umPerPx}
             onChange={(e) => setUmPerPx(e.target.value)}
@@ -336,197 +386,226 @@ export default function App() {
       </header>
 
       {error && (
-        <div style={{ background: "#7f1d1d", color: "#fecaca", padding: "6px 16px", fontSize: "0.82rem" }}>
+        <div style={{ background: "#7f1d1d", color: "#fecaca", padding: "8px 22px", fontSize: "0.9rem" }}>
           {error}
         </div>
       )}
 
-      <div className="workspace">
-        {/* LEFT PANEL: Overlays, Filters, Legend, History */}
-        <aside className="sidebar-left">
-          <div className="card">
-            <h3>Overlays</h3>
-            <label className="toggle-row">
-              <span>Nucleus Polygons</span>
-              <input type="checkbox" checked={showPolygons} onChange={(e) => setShowPolygons(e.target.checked)} />
-            </label>
-            <label className="toggle-row">
-              <span>Cell Centroids</span>
-              <input type="checkbox" checked={showCentroids} onChange={(e) => setShowCentroids(e.target.checked)} />
-            </label>
-            <label className="toggle-row">
-              <span>Spatial Graph (k=8)</span>
-              <input type="checkbox" checked={showEdges} onChange={(e) => setShowEdges(e.target.checked)} />
-            </label>
-            <label className="toggle-row">
-              <span>Highlight Uncertain (Magenta)</span>
-              <input type="checkbox" checked={flagUncertain} onChange={(e) => setFlagUncertain(e.target.checked)} />
-            </label>
-          </div>
+      <div className="page-content">
+        {/* TOP PANEL (Former Left Controls, laid out cleanly above the image) */}
+        <section className="panel-grid-top">
+          <AccordionCard title="Viewer Layers" defaultOpen={true}>
+            <Toggle label="Nucleus Polygons" checked={showPolygons} onChange={setShowPolygons} />
+            <Toggle label="Cell Centroids" checked={showCentroids} onChange={setShowCentroids} />
+            <Toggle label="Spatial Graph (k=8)" checked={showEdges} onChange={setShowEdges} />
+            <Toggle label="Uncertain Rings (Magenta)" checked={flagUncertain} onChange={setFlagUncertain} />
+          </AccordionCard>
 
-          <div className="card">
-            <h3>Confidence Filter ({Math.round(minConf * 100)}%)</h3>
+          <AccordionCard
+            title="Confidence Filter"
+            meta={<span style={{ color: "var(--accent)" }}>{Math.round(minConf * 100)}%</span>}
+            defaultOpen={true}
+          >
             <input
+              className="slider"
               type="range"
               min="0.25"
               max="0.95"
               step="0.05"
               value={minConf}
               onChange={(e) => setMinConf(parseFloat(e.target.value))}
-              style={{ width: "100%" }}
             />
-            <label className="toggle-row">
-              <span>Hide Below Threshold</span>
-              <input type="checkbox" checked={hideBelowConf} onChange={(e) => setHideBelowConf(e.target.checked)} />
-            </label>
-          </div>
+            <Toggle label="Hide Below Threshold" checked={hideBelowConf} onChange={setHideBelowConf} />
+          </AccordionCard>
 
-          <div className="card">
-            <h3>Cell Classes</h3>
-            {CLASSES.map((c) => (
-              <label key={c} className="legend-row" style={{ cursor: "pointer" }}>
-                <span>
-                  <span className="swatch" style={{ background: CLASS_COLORS[c] }} />
-                  {c}
-                </span>
-                <span>
-                  {sp ? sp.counts[c] : 0}{" "}
-                  <input
-                    type="checkbox"
-                    checked={visibleClasses[c]}
-                    onChange={(e) => setVisibleClasses((p) => ({ ...p, [c]: e.target.checked }))}
+          <AccordionCard title="Cell Composition" meta={<span>{filteredNuclei.length} / {totalCells}</span>} defaultOpen={true}>
+            {sp && totalCells > 0 && (
+              <div className="stacked-bar">
+                {CLASSES.map((c) => (
+                  <div
+                    key={c}
+                    style={{ width: `${(sp.counts[c] / totalCells) * 100}%`, background: CLASS_COLORS[c] }}
+                    title={`${c}: ${sp.counts[c]} (${(sp.fractions[c] * 100).toFixed(1)}%)`}
                   />
-                </span>
-              </label>
-            ))}
-          </div>
-
-          <div className="card">
-            <h3>Tissue Cancer (Phase 3 Slot)</h3>
-            <div style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
-              {analysis?.tissue_analysis?.message ||
-                "Ready for Phase 3 BACH tumour model integration (tumour probability & Grad-CAM heatmap)."}
-            </div>
-          </div>
-
-          <div className="card">
-            <h3>Recent Analyses</h3>
-            {history.length === 0 && <div style={{ fontSize: "0.78rem", color: "var(--muted)" }}>No runs yet.</div>}
-            {history.map((h) => (
-              <div key={h.job_id} className="history-item" onClick={() => loadExistingJob(h.job_id)}>
-                <div style={{ fontWeight: 600 }}>{h.filename}</div>
-                <div style={{ color: "var(--muted)", fontSize: "0.72rem" }}>
-                  {h.total_cells} cells · {h.uncertain_cells} uncertain
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </aside>
+            )}
+            {CLASSES.map((c) => {
+              const cnt = sp ? sp.counts[c] : 0;
+              const pct = sp && totalCells > 0 ? `${(sp.fractions[c] * 100).toFixed(0)}%` : "0%";
+              return (
+                <div
+                  key={c}
+                  className={`class-item ${visibleClasses[c] ? "" : "muted"}`}
+                  onClick={() => setVisibleClasses((p) => ({ ...p, [c]: !p[c] }))}
+                  title="Click to toggle class visibility"
+                >
+                  <span>
+                    <span className="swatch" style={{ background: CLASS_COLORS[c] }} />
+                    {c}
+                  </span>
+                  <span style={{ color: "var(--muted)", fontVariantNumeric: "tabular-nums" }}>
+                    <b style={{ color: "var(--text)" }}>{cnt}</b> ({pct})
+                  </span>
+                </div>
+              );
+            })}
+          </AccordionCard>
 
-        {/* CENTER VIEWER */}
-        <main className="viewer-wrap">
-          {!analysis && (
-            <div style={{ textAlign: "center", color: "var(--muted)", padding: 24 }}>
-              <p style={{ fontSize: "1rem", color: "var(--text)", marginBottom: 8 }}>
-                Upload a histopathology tissue image or click <b>Run Sample</b> above.
-              </p>
-              <p style={{ fontSize: "0.84rem" }}>
-                Pipeline: ResNet18-UNet Segmentation → 3-Seed Calibrated Ensemble + Mahalanobis OOD → Spatial TME & Grad-CAM
-              </p>
+          <AccordionCard title="Recent Analyses" meta={<span>{history.length}</span>} defaultOpen={false}>
+            <div className="history-list">
+              {history.length === 0 && <div style={{ fontSize: "0.86rem", color: "var(--muted)" }}>No runs yet.</div>}
+              {history.map((h) => (
+                <div
+                  key={h.job_id}
+                  className={`history-item ${analysis?.job_id === h.job_id ? "active" : ""}`}
+                  onClick={() => loadExistingJob(h.job_id)}
+                >
+                  <div style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{h.filename}</div>
+                  <div style={{ color: "var(--muted)", fontSize: "0.78rem", marginTop: 2 }}>
+                    {h.total_cells} cells · {h.uncertain_cells} uncertain
+                  </div>
+                </div>
+              ))}
             </div>
-          )}
+          </AccordionCard>
+        </section>
+
+        {/* FULL-WIDTH TISSUE IMAGE VIEWER */}
+        <main className="viewer-wrap" ref={viewerRef}>
           <canvas
             ref={canvasRef}
             className="viewer-canvas"
-            style={{ display: analysis ? "block" : "none" }}
             onWheel={onWheel}
             onMouseDown={onMouseDown}
             onMouseMove={onMouseMove}
             onMouseUp={onMouseUp}
-            onMouseLeave={() => (dragRef.current.active = false)}
+            onMouseLeave={() => {
+              dragRef.current.active = false;
+              setHoveredInfo(null);
+            }}
           />
+
+          {!analysis && (
+            <div className="empty-stage">
+              <div className="empty-box">
+                <div style={{ fontSize: "1.15rem", fontWeight: 700, marginBottom: 8 }}>PathoGraph-CV Spatial Viewer</div>
+                <p style={{ fontSize: "0.92rem", color: "var(--muted)", margin: 0, lineHeight: 1.5 }}>
+                  Click <b>Run Sample</b> or <b>+ Upload Image</b> in the top bar to run nuclear segmentation, calibrated 3-seed cell classification, OOD flagging, and spatial TME analytics.
+                </p>
+              </div>
+            </div>
+          )}
+
           {analysis && (
-            <div className="viewer-hud">
-              <span>{analysis.filename} ({analysis.width}×{analysis.height})</span>
-              <span>· {Math.round(view.scale * 100)}%</span>
-              <button className="btn" style={{ padding: "2px 7px", fontSize: "0.72rem" }} onClick={() => fitToView(analysis.width, analysis.height)}>
-                Reset View
-              </button>
-              <span style={{ color: "var(--muted)" }}>Click any cell for Grad-CAM</span>
+            <>
+              <div className="viewer-hud-top">
+                <b>{analysis.filename}</b>
+                <span style={{ color: "var(--muted)" }}>{analysis.width}×{analysis.height} px</span>
+                <span style={{ color: "var(--muted)" }}>· {analysis.elapsed_ms} ms</span>
+              </div>
+
+              <div className="viewer-hud-bottom">
+                <button
+                  className="zoom-btn"
+                  onClick={() => {
+                    const el = viewerRef.current;
+                    if (el) zoomAt(1 / 1.25, el.clientWidth / 2, el.clientHeight / 2);
+                  }}
+                >
+                  −
+                </button>
+                <span style={{ fontSize: "0.86rem", minWidth: 50, textAlign: "center", fontVariantNumeric: "tabular-nums" }}>
+                  {Math.round(view.scale * 100)}%
+                </span>
+                <button
+                  className="zoom-btn"
+                  onClick={() => {
+                    const el = viewerRef.current;
+                    if (el) zoomAt(1.25, el.clientWidth / 2, el.clientHeight / 2);
+                  }}
+                >
+                  +
+                </button>
+                <button className="zoom-btn" onClick={() => fitToView(analysis.width, analysis.height)}>
+                  Fit
+                </button>
+              </div>
+            </>
+          )}
+
+          {hoveredInfo && (
+            <div className="hover-tip" style={{ left: hoveredInfo.x, top: hoveredInfo.y }}>
+              <span className="swatch" style={{ background: CLASS_COLORS[hoveredInfo.nuc.cell_type], width: 9, height: 9 }} />
+              <b>{hoveredInfo.nuc.cell_type}</b> · {(hoveredInfo.nuc.confidence * 100).toFixed(0)}%
+              {hoveredInfo.nuc.uncertain ? " (Uncertain)" : ""}
             </div>
           )}
         </main>
 
-        {/* RIGHT PANEL: Cell Inspector + Spatial TME + Export */}
-        <aside className="sidebar-right">
-          {analysis && (
-            <div className="card">
-              <h3>Export Results</h3>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                <a className="btn" href={`/api/analyses/${analysis.job_id}/geojson`} style={{ textDecoration: "none" }}>
-                  GeoJSON (QuPath)
-                </a>
-                <a className="btn" href={`/api/analyses/${analysis.job_id}/report`} style={{ textDecoration: "none" }}>
-                  HTML Report
-                </a>
-                <a className="btn" href={`/api/analyses/${analysis.job_id}`} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}>
-                  JSON
-                </a>
-              </div>
-            </div>
-          )}
-
-          <div className="card">
-            <h3>Cell Inspector {selectedNucleus ? `#${selectedNucleus.id}` : ""}</h3>
+        {/* BOTTOM PANEL (Former Right Inspector & Spatial Analytics, laid out cleanly below the image) */}
+        <section className="panel-grid-bottom">
+          <AccordionCard
+            title={`Cell Inspector ${selectedNucleus ? `#${selectedNucleus.id}` : ""}`}
+            meta={selectedNucleus && (
+              <span className={`pill ${selectedNucleus.uncertain ? "pill-warn" : "pill-info"}`}>
+                {selectedNucleus.uncertain ? "Uncertain" : "Confident"}
+              </span>
+            )}
+            defaultOpen={true}
+          >
             {!selectedNucleus ? (
-              <div style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
-                Click any detected nucleus in the viewer to inspect its Grad-CAM heatmap, calibrated probabilities, and OOD score.
+              <div style={{ fontSize: "0.88rem", color: "var(--muted)" }}>
+                Click any detected nucleus in the image above to inspect its Grad-CAM map, calibrated probabilities, and OOD score.
               </div>
             ) : (
               <>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.84rem", marginBottom: 6 }}>
-                  <b style={{ color: CLASS_COLORS[selectedNucleus.cell_type] }}>{selectedNucleus.cell_type}</b>
-                  <span>{selectedNucleus.uncertain ? "Flagged Uncertain" : "Confident"}</span>
+                <div style={{ fontSize: "1.12rem", fontWeight: 700, color: CLASS_COLORS[selectedNucleus.cell_type], marginBottom: 8 }}>
+                  {selectedNucleus.cell_type} ({(selectedNucleus.confidence * 100).toFixed(1)}%)
                 </div>
                 {CLASSES.map((c) => (
                   <div key={c} className="bar-row">
                     <span>{c}</span>
                     <div className="bar-track">
-                      <div
-                        className="bar-fill"
-                        style={{ width: `${selectedNucleus.probs[c] * 100}%`, background: CLASS_COLORS[c] }}
-                      />
+                      <div className="bar-fill" style={{ width: `${selectedNucleus.probs[c] * 100}%`, background: CLASS_COLORS[c] }} />
                     </div>
-                    <span>{(selectedNucleus.probs[c] * 100).toFixed(1)}%</span>
+                    <span style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                      {(selectedNucleus.probs[c] * 100).toFixed(1)}%
+                    </span>
                   </div>
                 ))}
-                <div style={{ fontSize: "0.76rem", color: "var(--muted)", marginTop: 6 }}>
-                  Entropy: <b>{selectedNucleus.entropy}</b> · Disagreement: <b>{selectedNucleus.disagreement}</b> ·
-                  Mahalanobis: <b>{selectedNucleus.mahalanobis}</b>
+                <div style={{ fontSize: "0.9rem", color: "var(--muted)", marginTop: 10 }}>
+                  Entropy <b>{selectedNucleus.entropy}</b> · Disagreement <b>{selectedNucleus.disagreement}</b> ·
+                  Mahalanobis <b>{selectedNucleus.mahalanobis}</b>
                 </div>
                 {gradcamData && (
                   <>
                     <div className="gradcam-pair">
-                      <img src={`data:image/png;base64,${gradcamData.crop_b64}`} alt="Crop" />
-                      <img src={`data:image/png;base64,${gradcamData.gradcam_b64}`} alt="Grad-CAM" />
+                      <div className="gradcam-card">
+                        <img src={`data:image/png;base64,${gradcamData.crop_b64}`} alt="Crop" />
+                        <span>128×128 Crop</span>
+                      </div>
+                      <div className="gradcam-card">
+                        <img src={`data:image/png;base64,${gradcamData.gradcam_b64}`} alt="Grad-CAM" />
+                        <span>Grad-CAM (Layer 4)</span>
+                      </div>
                     </div>
-                    <div style={{ fontSize: "0.7rem", color: "var(--muted)", marginTop: 5 }}>
+                    <div style={{ fontSize: "0.86rem", color: "var(--muted)", marginTop: 8 }}>
                       {gradcamData.note}
                     </div>
                   </>
                 )}
               </>
             )}
-          </div>
+          </AccordionCard>
 
           {sp && (
             <>
-              <div className="card">
-                <h3>Spatial TME Statistics</h3>
+              <AccordionCard title="Spatial TME Statistics" defaultOpen={true}>
                 <div className="metric-grid">
                   <div className="metric-box">
                     <div className="metric-val">{analysis.summary.total_cells}</div>
-                    <div className="metric-lbl">Detected Nuclei ({analysis.summary.uncertain_cells} unc.)</div>
+                    <div className="metric-lbl">Nuclei ({analysis.summary.uncertain_cells} uncertain)</div>
                   </div>
                   <div className="metric-box">
                     <div className="metric-val">
@@ -536,7 +615,7 @@ export default function App() {
                   </div>
                   <div className="metric-box">
                     <div className="metric-val">{analysis.summary.lym_to_epi_ratio}</div>
-                    <div className="metric-lbl">Lym : Epi Ratio</div>
+                    <div className="metric-lbl">Lymphocyte : Epithelial</div>
                   </div>
                   <div className="metric-box">
                     <div className="metric-val">
@@ -545,36 +624,50 @@ export default function App() {
                     <div className="metric-lbl">Epi → Lym Median Dist</div>
                   </div>
                 </div>
-              </div>
+              </AccordionCard>
 
-              <div className="card">
-                <h3>Neighborhood Composition (k=8)</h3>
-                <table className="heat-table">
-                  <thead>
-                    <tr>
-                      <th>Center \ Nbr</th>
-                      {CLASSES.map((c) => (
-                        <th key={c}>{c.slice(0, 4)}</th>
+              <AccordionCard title="Neighborhood Composition (k=8 within 120 px)" className="card-wide" defaultOpen={true}>
+                <div style={{ fontSize: "0.88rem", color: "var(--muted)", marginBottom: 12 }}>
+                  Row = center cell type · Column = average % of spatial neighbors belonging to each class
+                </div>
+                <div className="heat-grid">
+                  <div className="heat-hdr" style={{ textAlign: "left" }}>Center \ Neighbor</div>
+                  {CLASSES.map((c) => <div key={c} className="heat-hdr">{c}</div>)}
+                  {CLASSES.map((c, i) => (
+                    <React.Fragment key={c}>
+                      <div className="heat-row-lbl">
+                        <span className="swatch" style={{ background: CLASS_COLORS[c] }} />
+                        {c}
+                      </div>
+                      {sp.neighborhood_matrix[i].map((v, j) => (
+                        <div
+                          key={j}
+                          className="heat-cell"
+                          style={{ background: `rgba(56, 189, 248, ${(0.08 + v * 0.70).toFixed(2)})` }}
+                        >
+                          {(v * 100).toFixed(0)}%
+                        </div>
                       ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {CLASSES.map((c, i) => (
-                      <tr key={c}>
-                        <th>{c.slice(0, 4)}</th>
-                        {sp.neighborhood_matrix[i].map((v, j) => (
-                          <td key={j} style={{ background: `rgba(56, 189, 248, ${(v * 0.7).toFixed(2)})` }}>
-                            {(v * 100).toFixed(0)}%
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </React.Fragment>
+                  ))}
+                </div>
+              </AccordionCard>
             </>
           )}
-        </aside>
+
+          {analysis && (
+            <AccordionCard title="Export & Phase 3" defaultOpen={true}>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <a className="btn" href={`/api/analyses/${analysis.job_id}/geojson`}>GeoJSON (QuPath)</a>
+                <a className="btn" href={`/api/analyses/${analysis.job_id}/report`}>HTML Report</a>
+                <a className="btn" href={`/api/analyses/${analysis.job_id}`} target="_blank" rel="noreferrer">Raw JSON</a>
+              </div>
+              <div style={{ fontSize: "0.82rem", color: "var(--muted)", marginTop: 10 }}>
+                {analysis.tissue_analysis?.message}
+              </div>
+            </AccordionCard>
+          )}
+        </section>
       </div>
     </div>
   );
