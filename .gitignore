@@ -30,3 +30,9 @@ checkpoints/
 
 # Logs
 *.log
+
+# Frontend & web cache
+frontend/node_modules/
+frontend/dist/
+results/web_cache/
+results/pathograph.db

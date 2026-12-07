@@ -35,6 +35,8 @@
 | `stage6_train_segmenter.py` | Phase 2 `ResNet18-UNet` training (`fg` + `boundary` + `dist` on MoNuSAC polygons) |
 | `stage6_eval_end_to_end.py` | Phase 2 end-to-end `UNet -> Watershed -> ResNet18 (+ NodeMLP)` evaluation |
 | `stage7_spatial_uncertainty_xai.py` | Phase 4 spatial TME error analysis, 3-seed ensemble uncertainty/OOD & Grad-CAM checks |
+| `src/api/` | Phase 5 FastAPI backend (`pipeline.py`, `app.py`): inference, SQLite cache, Grad-CAM, GeoJSON & HTML report |
+| `frontend/` | Phase 5 React + Vite dashboard (`App.jsx`, `styles.css`, built to `frontend/dist/`) |
 | `docs/PLAN.md` | Consolidated expansion plan & phased roadmap |
 | `src/preprocessing/` | XML parser, nucleus table builder, patient-level split, visualization, TCGA organ map |
 | `src/detection/` | `masks.py` (XML rasterizer w/ Ambiguous ignore), `postprocess.py` (sliding-window + seeded EDT watershed) |
@@ -96,6 +98,11 @@
   - **E2E Unmatched vs Matched AUROC:** `Entropy 0.694`, `Disagreement 0.690`, `Mahalanobis 0.610` (modest because many unmatched detections are real unannotated cells rather than artifacts).
   - **Grad-CAM Faithfulness Check (200 crops):** Masking center `48×48` nucleus drops confidence by `0.2668` vs surround `0.1496` (model genuinely relies on center cell), while coarse `4×4` `layer4` Grad-CAM top-25% masking (`0.2473`) drops less than random-25% pixel-noise masking (`0.5227`)—confirming Grad-CAM is only a coarse visual aid.
 
+### Phase 5 — Interactive Web Dashboard (Complete — Ready for Phase 3 Slot)
+- Built **FastAPI** backend (`src/api/pipeline.py`, `src/api/app.py`) + **React/Vite** viewer (`frontend/src/App.jsx`, built to `frontend/dist/`) with SQLite job persistence (`results/pathograph.db`) and disk cache (`results/web_cache/`).
+- Features: `.png/.jpg/.tif` upload + 1-click MoNuSAC test sample runner, pan/zoom HTML5 canvas viewer, polygon/centroid/spatial-graph (`k=8`) overlays, live confidence threshold slider + magenta uncertainty flags, click-a-nucleus Grad-CAM + probability/OOD inspector, spatial TME stats + $4\times 4$ neighborhood heatmap, QuPath-compatible GeoJSON & HTML report export, and a `tissue_analysis` API slot ready for Phase 3 (BACH tumour classifier).
+- Verified end-to-end (`TCGA-55-1594-01Z-00-DX1_001.tif`): `382` cells, `1,715` graph edges, `2,557 ms` on `RTX 2050`.
+
 ### Git State
 - Clean initial commit `0e34ba2` on `main` (`origin`: `https://github.com/PAUL-OP/PathoGraphCV.git`). Remember to commit Phase 0 & Phase 1 additions (`docs/PLAN.md`, `stage4_audit.py`, `stage5_*`, `src/graph/`, `src/models/graph_models.py`, `src/evaluation/bootstrap.py`, `calibration.py`, `results/phase*.json`, `HANDOFF.md`).
 
@@ -109,9 +116,9 @@
    - Optional Phase 1 tight-crop control: train `ResNet18` on `64×64` tight crops to measure pure cell-vs-neighborhood separation.
 3. ~~**Version control cleanup:**~~ *(Done — clean initial commit on `main`; commit new Phase 0/1 files when ready)*
 4. ~~**Phase 2 — Automatic Nucleus Detection & Segmentation:**~~ *(Done — `checkpoints/unet_resnet18_seg.pt`, `results/phase2_e2e.json`, `results/stage6_e2e_samples.png`)*
-5. **Next Up — Phase 3 (tomorrow after BACH / PanNuke download) & Phase 5 (Dashboard):**
-   - **Phase 3 (Requires `BACH` ~2–3 GB / `PanNuke` ~1.5 GB):** Acquire BACH ROIs (`Normal / Benign / In situ / Invasive`) + PanNuke (`Neoplastic` cells), train tissue cancer classifier + Grad-CAM + ROI-level `GATv2`.
-   - **Phase 5 (Can start anytime with MoNuSAC right now!):** Build **FastAPI + React** dashboard (upload image -> run `UNet -> 3-seed Ensemble -> Spatial TME + Grad-CAM + Uncertainty`, display cell overlays, spatial stats charts, confidence filter slider, and export JSON/HTML report).
+5. **Remaining — Phase 3 (tomorrow after downloading BACH / PanNuke):**
+   - **Phase 3 (Requires `BACH` ~10.4 GB in `data/BACH/` and/or `PanNuke` ~2–3 GB in `data/PanNuke/`):** Train breast cancer tissue classifier + Grad-CAM tumour heatmap and plug into `PathoGraphPipeline._tissue_model` / `tissue_analysis` slot in `src/api/pipeline.py` (dashboard UI slot is already wired).
+   - ~~**Phase 5 — Interactive Dashboard:**~~ *(Done — launch via `uvicorn src.api.app:app --port 8000`)*
 
 ---
 
@@ -135,4 +142,7 @@
 
 # Run Phase 4 spatial TME, uncertainty/OOD, and Grad-CAM audit
 .\venv\Scripts\python.exe stage7_spatial_uncertainty_xai.py
+
+# Launch Phase 5 web dashboard (serves built React UI + FastAPI at http://127.0.0.1:8000)
+.\venv\Scripts\uvicorn.exe src.api.app:app --host 127.0.0.1 --port 8000
 ```
