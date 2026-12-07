@@ -1,0 +1,239 @@
+{
+  "config": {
+    "name": "resnet18_ce_weighted_seed1",
+    "loss": "ce",
+    "sampler": "weighted",
+    "weight_power": 1.0,
+    "gamma": 2.0,
+    "epochs": 15,
+    "batch_size": 64,
+    "lr": 0.0003,
+    "seed": 1
+  },
+  "best_epoch": 10,
+  "val": {
+    "macro_roc_auc": 0.9756988875858578,
+    "macro_f1": 0.8934305013130044,
+    "balanced_accuracy": 0.8899974057192802,
+    "accuracy": 0.9477429849532331,
+    "per_class": {
+      "Epithelial": {
+        "precision": 0.9518235029266097,
+        "recall": 0.9488330341113106,
+        "f1": 0.9503259159361654,
+        "support": 2228
+      },
+      "Lymphocyte": {
+        "precision": 0.9517543859649122,
+        "recall": 0.9559471365638766,
+        "f1": 0.9538461538461539,
+        "support": 2497
+      },
+      "Macrophage": {
+        "precision": 0.8910891089108911,
+        "recall": 0.9183673469387755,
+        "f1": 0.9045226130653267,
+        "support": 98
+      },
+      "Neutrophil": {
+        "precision": 0.7954545454545454,
+        "recall": 0.7368421052631579,
+        "f1": 0.7650273224043715,
+        "support": 95
+      }
+    },
+    "confusion_matrix": [
+      [
+        2114,
+        109,
+        0,
+        5
+      ],
+      [
+        96,
+        2387,
+        1,
+        13
+      ],
+      [
+        7,
+        1,
+        90,
+        0
+      ],
+      [
+        4,
+        11,
+        10,
+        70
+      ]
+    ]
+  },
+  "test": {
+    "macro_roc_auc": 0.9882046074611677,
+    "macro_f1": 0.7927141557813572,
+    "balanced_accuracy": 0.9062725491999682,
+    "accuracy": 0.918416447944007,
+    "per_class": {
+      "Epithelial": {
+        "precision": 0.9438444924406048,
+        "recall": 0.9504132231404959,
+        "f1": 0.9471174685739056,
+        "support": 2299
+      },
+      "Lymphocyte": {
+        "precision": 0.9553388090349076,
+        "recall": 0.8853472882968602,
+        "f1": 0.9190123456790124,
+        "support": 2102
+      },
+      "Macrophage": {
+        "precision": 0.65,
+        "recall": 0.9069767441860465,
+        "f1": 0.7572815533980582,
+        "support": 86
+      },
+      "Neutrophil": {
+        "precision": 0.3968253968253968,
+        "recall": 0.8823529411764706,
+        "f1": 0.5474452554744526,
+        "support": 85
+      }
+    },
+    "confusion_matrix": [
+      [
+        2185,
+        73,
+        35,
+        6
+      ],
+      [
+        128,
+        1861,
+        6,
+        107
+      ],
+      [
+        2,
+        5,
+        78,
+        1
+      ],
+      [
+        0,
+        9,
+        1,
+        75
+      ]
+    ]
+  },
+  "train_seconds": 377.6190195083618,
+  "inference_ms_per_crop": 0.25840047567639557,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.1936753013809192,
+      "val_macro_f1": 0.7972381898833376,
+      "val_balanced_accuracy": 0.8445308661565512,
+      "val_macro_roc_auc": 0.9571030677481095
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.09601020585588511,
+      "val_macro_f1": 0.820706868215627,
+      "val_balanced_accuracy": 0.8520737521387023,
+      "val_macro_roc_auc": 0.9727197493191001
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.0712779729859436,
+      "val_macro_f1": 0.8344464382124381,
+      "val_balanced_accuracy": 0.8799632857093036,
+      "val_macro_roc_auc": 0.9671930875589254
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.05641610306664026,
+      "val_macro_f1": 0.849581132940431,
+      "val_balanced_accuracy": 0.8273223738643942,
+      "val_macro_roc_auc": 0.9798940747901135
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.0529793393142898,
+      "val_macro_f1": 0.7912948442498727,
+      "val_balanced_accuracy": 0.8444421533397944,
+      "val_macro_roc_auc": 0.9713154784964452
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.04999075235765299,
+      "val_macro_f1": 0.8689279915094399,
+      "val_balanced_accuracy": 0.8811070702244881,
+      "val_macro_roc_auc": 0.9688945840683304
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.0366073079226356,
+      "val_macro_f1": 0.8697305891263091,
+      "val_balanced_accuracy": 0.8687882907803662,
+      "val_macro_roc_auc": 0.9697848654159853
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.0352302164760294,
+      "val_macro_f1": 0.8631251785593193,
+      "val_balanced_accuracy": 0.8556794687225922,
+      "val_macro_roc_auc": 0.9764537266321525
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.02916187938383666,
+      "val_macro_f1": 0.8814313848180969,
+      "val_balanced_accuracy": 0.8773334152840353,
+      "val_macro_roc_auc": 0.9774965474689501
+    },
+    {
+      "epoch": 10,
+      "train_loss": 0.024616839038148635,
+      "val_macro_f1": 0.8934305013130044,
+      "val_balanced_accuracy": 0.8899974057192802,
+      "val_macro_roc_auc": 0.9756988875858578
+    },
+    {
+      "epoch": 11,
+      "train_loss": 0.022572275149841815,
+      "val_macro_f1": 0.884004003501293,
+      "val_balanced_accuracy": 0.8700124508808681,
+      "val_macro_roc_auc": 0.9742664310175251
+    },
+    {
+      "epoch": 12,
+      "train_loss": 0.02058455664620312,
+      "val_macro_f1": 0.8822038473754666,
+      "val_balanced_accuracy": 0.8765310340273619,
+      "val_macro_roc_auc": 0.9771295324500788
+    },
+    {
+      "epoch": 13,
+      "train_loss": 0.015637729910521377,
+      "val_macro_f1": 0.8814844065012533,
+      "val_balanced_accuracy": 0.8526268105137759,
+      "val_macro_roc_auc": 0.9764963854051327
+    },
+    {
+      "epoch": 14,
+      "train_loss": 0.014943929364971308,
+      "val_macro_f1": 0.879935585512302,
+      "val_balanced_accuracy": 0.8526262541513127,
+      "val_macro_roc_auc": 0.980392253202471
+    },
+    {
+      "epoch": 15,
+      "train_loss": 0.012749154662453679,
+      "val_macro_f1": 0.8834920171226781,
+      "val_balanced_accuracy": 0.8601826104609639,
+      "val_macro_roc_auc": 0.9776480403301538
+    }
+  ]
+}

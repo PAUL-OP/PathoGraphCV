@@ -1,0 +1,73 @@
+{
+  "ensemble_3seed_test": {
+    "accuracy": 0.9306649168853893,
+    "macro_f1": 0.8492453655881389,
+    "ece": 0.016885235631872622,
+    "error_detection_auroc": {
+      "entropy": 0.9349319968713741,
+      "disagreement": 0.9046036023679693,
+      "mahalanobis": 0.7092283340808919
+    },
+    "risk_coverage_by_entropy": [
+      {
+        "coverage": 1.0,
+        "n": 4572,
+        "accuracy": 0.9306649168853893,
+        "macro_f1": 0.8492453655881389
+      },
+      {
+        "coverage": 0.95,
+        "n": 4343,
+        "accuracy": 0.9560211835137002,
+        "macro_f1": 0.916916699833722
+      },
+      {
+        "coverage": 0.9,
+        "n": 4115,
+        "accuracy": 0.9725394896719319,
+        "macro_f1": 0.9462255961025285
+      },
+      {
+        "coverage": 0.8,
+        "n": 3658,
+        "accuracy": 0.9896118097320941,
+        "macro_f1": 0.985980997430808
+      },
+      {
+        "coverage": 0.7,
+        "n": 3200,
+        "accuracy": 0.99625,
+        "macro_f1": 0.9858497847199954
+      }
+    ]
+  },
+  "gradcam_faithfulness": {
+    "n_crops": 200,
+    "mean_base_confidence": 0.955451488494873,
+    "drop_top25_gradcam": 0.24725887179374695,
+    "drop_rand25_baseline": 0.5227100849151611,
+    "drop_mask_center_48x48": 0.26679572463035583,
+    "drop_mask_surround": 0.1495935171842575,
+    "gradcam_center_48x48_energy_frac": 0.18501624464988708
+  },
+  "spatial_tme_gt_vs_e2e": {
+    "n_test_images": 29,
+    "density_per_mp_corr": 0.9820263173093365,
+    "density_per_mp_mae": 105.11528927878474,
+    "lymphocyte_frac_mae": 0.09127990152905036,
+    "lymphocyte_frac_corr": 0.928550371369176,
+    "epithelial_frac_mae": 0.08897914738156038,
+    "epithelial_frac_corr": 0.9535044078078464,
+    "epi_to_lym_nn_dist_n_pairs": 9,
+    "epi_to_lym_nn_dist_mae_px": 117.46299010881908
+  },
+  "e2e_ood_unmatched_detection": {
+    "n_matched": 4360,
+    "n_unmatched": 2074,
+    "auroc_mahalanobis": 0.6100633222156362,
+    "auroc_entropy": 0.6941710606637,
+    "auroc_disagreement": 0.6902313926021604,
+    "macrophage_precision_raw_ensemble": 0.11428571428571428,
+    "macrophage_precision_after_top20pct_uncertain_filter": 0.12403100775193798
+  }
+}

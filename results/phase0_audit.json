@@ -1,0 +1,394 @@
+{
+  "resnet18_ce": {
+    "temperature": 1.8055,
+    "test_ece_raw": 0.0416,
+    "test_ece_calibrated": 0.0136,
+    "bootstrap_95ci": {
+      "macro_f1": {
+        "point": 0.8412787485687505,
+        "ci_low": 0.7659933261914615,
+        "ci_high": 0.9164100691294725
+      },
+      "balanced_accuracy": {
+        "point": 0.8981298747765258,
+        "ci_low": 0.8315278339820092,
+        "ci_high": 0.9617458063914851
+      },
+      "macro_roc_auc": {
+        "point": 0.9889982125953533,
+        "ci_low": 0.9686739788552509,
+        "ci_high": 0.9986006390523152
+      },
+      "Macrophage_f1": {
+        "point": 0.8040201005025126,
+        "ci_low": 0.7128552603461785,
+        "ci_high": 0.9391304347826087
+      },
+      "Neutrophil_f1": {
+        "point": 0.696969696969697,
+        "ci_low": 0.47999095022624433,
+        "ci_high": 0.8617956265769554
+      }
+    },
+    "per_organ_test": {
+      "Breast": {
+        "n": 862,
+        "acc": 0.961,
+        "macro_f1_present": 0.883
+      },
+      "Kidney": {
+        "n": 1097,
+        "acc": 0.784,
+        "macro_f1_present": 0.713
+      },
+      "Lung": {
+        "n": 2613,
+        "acc": 0.972,
+        "macro_f1_present": 0.891
+      }
+    }
+  },
+  "resnet18_ce_none_seed0": {
+    "temperature": 1.7178,
+    "test_ece_raw": 0.0396,
+    "test_ece_calibrated": 0.0155,
+    "bootstrap_95ci": {
+      "macro_f1": {
+        "point": 0.8151771849434051,
+        "ci_low": 0.7216645296378622,
+        "ci_high": 0.9057861791186
+      },
+      "balanced_accuracy": {
+        "point": 0.8854649699119649,
+        "ci_low": 0.8305429385094149,
+        "ci_high": 0.9419375336411867
+      },
+      "macro_roc_auc": {
+        "point": 0.9882352985361723,
+        "ci_low": 0.965050713886931,
+        "ci_high": 0.9982626398936919
+      },
+      "Macrophage_f1": {
+        "point": 0.78,
+        "ci_low": 0.7304572672836146,
+        "ci_high": 0.8872180451127819
+      },
+      "Neutrophil_f1": {
+        "point": 0.6175115207373272,
+        "ci_low": 0.3730094726062468,
+        "ci_high": 0.8372468117029257
+      }
+    },
+    "per_organ_test": {
+      "Breast": {
+        "n": 862,
+        "acc": 0.959,
+        "macro_f1_present": 0.885
+      },
+      "Kidney": {
+        "n": 1097,
+        "acc": 0.768,
+        "macro_f1_present": 0.655
+      },
+      "Lung": {
+        "n": 2613,
+        "acc": 0.973,
+        "macro_f1_present": 0.897
+      }
+    }
+  },
+  "resnet18_ce_none_seed1": {
+    "temperature": 1.7617,
+    "test_ece_raw": 0.0453,
+    "test_ece_calibrated": 0.0143,
+    "bootstrap_95ci": {
+      "macro_f1": {
+        "point": 0.8442333793290724,
+        "ci_low": 0.7573578422261328,
+        "ci_high": 0.9167384774221172
+      },
+      "balanced_accuracy": {
+        "point": 0.9063194586185925,
+        "ci_low": 0.82701933779968,
+        "ci_high": 0.9666012918267383
+      },
+      "macro_roc_auc": {
+        "point": 0.9886267737738166,
+        "ci_low": 0.9710177649841706,
+        "ci_high": 0.9979176449353985
+      },
+      "Macrophage_f1": {
+        "point": 0.8307692307692308,
+        "ci_low": 0.7628125,
+        "ci_high": 0.944469696969697
+      },
+      "Neutrophil_f1": {
+        "point": 0.6956521739130435,
+        "ci_low": 0.45407437790538696,
+        "ci_high": 0.8531077211690363
+      }
+    },
+    "per_organ_test": {
+      "Breast": {
+        "n": 862,
+        "acc": 0.915,
+        "macro_f1_present": 0.928
+      },
+      "Kidney": {
+        "n": 1097,
+        "acc": 0.79,
+        "macro_f1_present": 0.691
+      },
+      "Lung": {
+        "n": 2613,
+        "acc": 0.974,
+        "macro_f1_present": 0.895
+      }
+    }
+  },
+  "resnet18_ce_weighted_seed0": {
+    "temperature": 1.509,
+    "test_ece_raw": 0.0372,
+    "test_ece_calibrated": 0.0124,
+    "bootstrap_95ci": {
+      "macro_f1": {
+        "point": 0.8157146638930539,
+        "ci_low": 0.7208088440724473,
+        "ci_high": 0.8996319632601656
+      },
+      "balanced_accuracy": {
+        "point": 0.9063503991610281,
+        "ci_low": 0.8454394547991775,
+        "ci_high": 0.9583654623111199
+      },
+      "macro_roc_auc": {
+        "point": 0.989995281706294,
+        "ci_low": 0.9713761614119008,
+        "ci_high": 0.9985386367037575
+      },
+      "Macrophage_f1": {
+        "point": 0.7547169811320755,
+        "ci_low": 0.6666666666666666,
+        "ci_high": 0.8793425115800309
+      },
+      "Neutrophil_f1": {
+        "point": 0.6488888888888888,
+        "ci_low": 0.421864523467433,
+        "ci_high": 0.837624750499002
+      }
+    },
+    "per_organ_test": {
+      "Breast": {
+        "n": 862,
+        "acc": 0.965,
+        "macro_f1_present": 0.91
+      },
+      "Kidney": {
+        "n": 1097,
+        "acc": 0.766,
+        "macro_f1_present": 0.674
+      },
+      "Lung": {
+        "n": 2613,
+        "acc": 0.969,
+        "macro_f1_present": 0.864
+      }
+    }
+  },
+  "resnet18_ce_weighted_seed1": {
+    "temperature": 1.8053,
+    "test_ece_raw": 0.0429,
+    "test_ece_calibrated": 0.0119,
+    "bootstrap_95ci": {
+      "macro_f1": {
+        "point": 0.7927141557813572,
+        "ci_low": 0.6946992164643743,
+        "ci_high": 0.9162222641261604
+      },
+      "balanced_accuracy": {
+        "point": 0.9062725491999682,
+        "ci_low": 0.8387433726841944,
+        "ci_high": 0.9573180145151777
+      },
+      "macro_roc_auc": {
+        "point": 0.9882046074611677,
+        "ci_low": 0.9618451687626384,
+        "ci_high": 0.9984815631220707
+      },
+      "Macrophage_f1": {
+        "point": 0.7572815533980582,
+        "ci_low": 0.6623376623376623,
+        "ci_high": 0.9041095890410958
+      },
+      "Neutrophil_f1": {
+        "point": 0.5474452554744526,
+        "ci_low": 0.24584838752843569,
+        "ci_high": 0.9270397442775393
+      }
+    },
+    "per_organ_test": {
+      "Breast": {
+        "n": 862,
+        "acc": 0.98,
+        "macro_f1_present": 0.938
+      },
+      "Kidney": {
+        "n": 1097,
+        "acc": 0.75,
+        "macro_f1_present": 0.651
+      },
+      "Lung": {
+        "n": 2613,
+        "acc": 0.969,
+        "macro_f1_present": 0.884
+      }
+    }
+  },
+  "resnet18_ce_weighted_seed42": {
+    "temperature": 1.8603,
+    "test_ece_raw": 0.0456,
+    "test_ece_calibrated": 0.0103,
+    "bootstrap_95ci": {
+      "macro_f1": {
+        "point": 0.8279026005387942,
+        "ci_low": 0.7555499661023913,
+        "ci_high": 0.898157963916131
+      },
+      "balanced_accuracy": {
+        "point": 0.8912698016342127,
+        "ci_low": 0.8369912458453016,
+        "ci_high": 0.9313338000668028
+      },
+      "macro_roc_auc": {
+        "point": 0.9865937033255814,
+        "ci_low": 0.9644559180745672,
+        "ci_high": 0.9978190404094645
+      },
+      "Macrophage_f1": {
+        "point": 0.7443946188340808,
+        "ci_low": 0.626131366284533,
+        "ci_high": 0.9379310344827586
+      },
+      "Neutrophil_f1": {
+        "point": 0.7182320441988951,
+        "ci_low": 0.4945054945054945,
+        "ci_high": 0.88
+      }
+    },
+    "per_organ_test": {
+      "Breast": {
+        "n": 862,
+        "acc": 0.943,
+        "macro_f1_present": 0.918
+      },
+      "Kidney": {
+        "n": 1097,
+        "acc": 0.774,
+        "macro_f1_present": 0.727
+      },
+      "Lung": {
+        "n": 2613,
+        "acc": 0.967,
+        "macro_f1_present": 0.868
+      }
+    }
+  },
+  "resnet18_focal_none_seed42": {
+    "temperature": 0.7301,
+    "test_ece_raw": 0.0472,
+    "test_ece_calibrated": 0.0169,
+    "bootstrap_95ci": {
+      "macro_f1": {
+        "point": 0.8100949921573125,
+        "ci_low": 0.7511171077338679,
+        "ci_high": 0.8659995290129296
+      },
+      "balanced_accuracy": {
+        "point": 0.8765806107220768,
+        "ci_low": 0.8357238484671629,
+        "ci_high": 0.9221045808498357
+      },
+      "macro_roc_auc": {
+        "point": 0.9874527209970396,
+        "ci_low": 0.9716585873422917,
+        "ci_high": 0.996782719738387
+      },
+      "Macrophage_f1": {
+        "point": 0.6846846846846847,
+        "ci_low": 0.5819634873323398,
+        "ci_high": 0.8376126126126127
+      },
+      "Neutrophil_f1": {
+        "point": 0.6947368421052632,
+        "ci_low": 0.4895833333333333,
+        "ci_high": 0.841272577996716
+      }
+    },
+    "per_organ_test": {
+      "Breast": {
+        "n": 862,
+        "acc": 0.936,
+        "macro_f1_present": 0.859
+      },
+      "Kidney": {
+        "n": 1097,
+        "acc": 0.809,
+        "macro_f1_present": 0.731
+      },
+      "Lung": {
+        "n": 2613,
+        "acc": 0.961,
+        "macro_f1_present": 0.847
+      }
+    }
+  },
+  "resnet18_weighted_ce_none_seed42": {
+    "temperature": 1.4223,
+    "test_ece_raw": 0.0551,
+    "test_ece_calibrated": 0.0299,
+    "bootstrap_95ci": {
+      "macro_f1": {
+        "point": 0.7520466561676479,
+        "ci_low": 0.6704591687486621,
+        "ci_high": 0.8513078166372794
+      },
+      "balanced_accuracy": {
+        "point": 0.8979666230279911,
+        "ci_low": 0.8351835683591253,
+        "ci_high": 0.9448996198809351
+      },
+      "macro_roc_auc": {
+        "point": 0.9851541128149407,
+        "ci_low": 0.9692632037376921,
+        "ci_high": 0.9966422449186819
+      },
+      "Macrophage_f1": {
+        "point": 0.5448504983388704,
+        "ci_low": 0.40331210191082806,
+        "ci_high": 0.8849630059480633
+      },
+      "Neutrophil_f1": {
+        "point": 0.6431718061674009,
+        "ci_low": 0.42622594440484673,
+        "ci_high": 0.8227671944581889
+      }
+    },
+    "per_organ_test": {
+      "Breast": {
+        "n": 862,
+        "acc": 0.929,
+        "macro_f1_present": 0.898
+      },
+      "Kidney": {
+        "n": 1097,
+        "acc": 0.769,
+        "macro_f1_present": 0.681
+      },
+      "Lung": {
+        "n": 2613,
+        "acc": 0.93,
+        "macro_f1_present": 0.771
+      }
+    }
+  }
+}
