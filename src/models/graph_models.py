@@ -152,3 +152,36 @@ class NodeGATv2(nn.Module):
             return self.head(h), alpha
         h = h + self.gat2(h, edge_index, edge_attr)
         return self.head(h)
+
+
+class ROIGATv2(nn.Module):
+    """Graph-level GATv2 with gated attention pooling over all nuclei in a tissue ROI."""
+
+    def __init__(self, in_dim: int, hidden_dim: int = 128, heads: int = 4,
+                 edge_dim: int = 3, num_classes: int = 4, dropout: float = 0.35):
+        super().__init__()
+        self.hidden_dim = hidden_dim
+        self.in_proj = nn.Sequential(nn.Linear(in_dim, hidden_dim), nn.LayerNorm(hidden_dim), nn.GELU())
+        self.gat1 = GATv2Layer(hidden_dim, hidden_dim, heads=heads, edge_dim=edge_dim, dropout=dropout)
+        self.gat2 = GATv2Layer(hidden_dim, hidden_dim, heads=heads, edge_dim=edge_dim, dropout=dropout)
+
+        self.pool_gate = nn.Sequential(nn.Linear(hidden_dim, 64), nn.Tanh(), nn.Linear(64, 1))
+        self.head = nn.Sequential(nn.Dropout(dropout), nn.Linear(hidden_dim, num_classes))
+
+    def encode(self, x: torch.Tensor, edge_index: torch.Tensor, edge_attr: torch.Tensor,
+               batch_vec: torch.Tensor, num_graphs: int) -> torch.Tensor:
+        if x.size(0) == 0:
+            return torch.zeros((num_graphs, self.hidden_dim), device=x.device, dtype=x.dtype)
+        h = self.in_proj(x)
+        h = h + self.gat1(h, edge_index, edge_attr)
+        h = h + self.gat2(h, edge_index, edge_attr)
+
+        raw_scores = self.pool_gate(h)  # (N, 1)
+        alpha = _edge_softmax(raw_scores, batch_vec, num_graphs)  # (N, 1) normalized per graph
+        out = torch.zeros((num_graphs, self.hidden_dim), device=x.device, dtype=x.dtype)
+        out.index_add_(0, batch_vec, h * alpha)
+        return out
+
+    def forward(self, x, edge_index, edge_attr, batch_vec, num_graphs: int):
+        g_emb = self.encode(x, edge_index, edge_attr, batch_vec, num_graphs)
+        return self.head(g_emb), g_emb

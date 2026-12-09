@@ -1,0 +1,169 @@
+{
+  "note": "BACH Photos/ lacks patient IDs; 280/60/60 split is image-stratified.",
+  "seeds": [
+    42,
+    0,
+    1
+  ],
+  "best_single_seed": 1,
+  "per_seed_test": {
+    "42": {
+      "accuracy": 0.8,
+      "balanced_accuracy": 0.8,
+      "macro_f1": 0.7991020114942529,
+      "macro_roc_auc": 0.9529629629629629,
+      "cancer_binary_auroc": 0.991111111111111,
+      "cancer_binary_f1": 0.9508196721311475,
+      "confusion_matrix": [
+        [
+          13,
+          1,
+          1,
+          0
+        ],
+        [
+          2,
+          12,
+          1,
+          0
+        ],
+        [
+          0,
+          1,
+          10,
+          4
+        ],
+        [
+          0,
+          0,
+          2,
+          13
+        ]
+      ],
+      "ece_raw": 0.1552186409632365,
+      "ece_calibrated": 0.14234480410814287,
+      "temperature": 0.791782557964325,
+      "best_epoch": 7,
+      "train_seconds": 609.6116347312927
+    },
+    "0": {
+      "accuracy": 0.85,
+      "balanced_accuracy": 0.85,
+      "macro_f1": 0.849889059566479,
+      "macro_roc_auc": 0.987037037037037,
+      "cancer_binary_auroc": 1.0,
+      "cancer_binary_f1": 0.967741935483871,
+      "confusion_matrix": [
+        [
+          12,
+          3,
+          0,
+          0
+        ],
+        [
+          0,
+          13,
+          1,
+          1
+        ],
+        [
+          0,
+          0,
+          11,
+          4
+        ],
+        [
+          0,
+          0,
+          0,
+          15
+        ]
+      ],
+      "ece_raw": 0.09034667114416758,
+      "ece_calibrated": 0.0895948529243469,
+      "temperature": 0.8009942173957825,
+      "best_epoch": 8,
+      "train_seconds": 578.4596107006073
+    },
+    "1": {
+      "accuracy": 0.8666666666666667,
+      "balanced_accuracy": 0.8666666666666667,
+      "macro_f1": 0.8651552748326942,
+      "macro_roc_auc": 0.97,
+      "cancer_binary_auroc": 1.0,
+      "cancer_binary_f1": 1.0,
+      "confusion_matrix": [
+        [
+          15,
+          0,
+          0,
+          0
+        ],
+        [
+          3,
+          11,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          13,
+          2
+        ],
+        [
+          0,
+          0,
+          2,
+          13
+        ]
+      ],
+      "ece_raw": 0.10931923240423201,
+      "ece_calibrated": 0.07029093404610952,
+      "temperature": 1.0337904691696167,
+      "best_epoch": 10,
+      "train_seconds": 608.3194894790649
+    }
+  },
+  "mean_std_test": {
+    "macro_f1_mean": 0.8380487819644754,
+    "macro_f1_std": 0.028235940804628774,
+    "cancer_binary_auroc_mean": 0.997037037037037,
+    "cancer_binary_auroc_std": 0.00419026240703142
+  },
+  "ensemble_test": {
+    "accuracy": 0.8666666666666667,
+    "balanced_accuracy": 0.8666666666666667,
+    "macro_f1": 0.8657387176227554,
+    "macro_roc_auc": 0.9851851851851853,
+    "cancer_binary_auroc": 1.0,
+    "cancer_binary_f1": 0.9836065573770492,
+    "confusion_matrix": [
+      [
+        14,
+        1,
+        0,
+        0
+      ],
+      [
+        2,
+        12,
+        1,
+        0
+      ],
+      [
+        0,
+        0,
+        12,
+        3
+      ],
+      [
+        0,
+        0,
+        1,
+        14
+      ]
+    ],
+    "ece": 0.08291006435950597
+  }
+}

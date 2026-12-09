@@ -1,0 +1,13 @@
+{
+  "accuracy": 0.8279497025826369,
+  "balanced_accuracy": 0.7735558781362916,
+  "macro_f1": 0.7756022915269051,
+  "macro_roc_auc": 0.9653515143129547,
+  "neoplastic_auroc": 0.9667974601557066,
+  "neoplastic_f1": 0.8847716907132336,
+  "temperature": 1.1957488059997559,
+  "ece_raw": 0.029409548884396376,
+  "ece_calibrated": 0.0022616867031842224,
+  "best_epoch": 4,
+  "train_minutes": 21.426266161600747
+}

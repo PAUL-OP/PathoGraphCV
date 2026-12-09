@@ -12,9 +12,9 @@ from fastapi.staticfiles import StaticFiles
 
 from src.api.pipeline import PathoGraphPipeline
 from src.preprocessing.constants import CLASSES
-from src.preprocessing.dataset_utils import find_samples, load_image_rgb
+from src.preprocessing.dataset_utils import load_image_rgb
 
-app = FastAPI(title="PathoGraph-CV API", version="0.5.0")
+app = FastAPI(title="PathoGraph-CV API", version="0.6.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -32,7 +32,7 @@ def health():
 
 @app.get("/api/samples")
 def samples():
-    return {"samples": pipeline.list_sample_images(limit=10)}
+    return {"samples": pipeline.list_sample_images(limit=12)}
 
 
 @app.get("/api/analyses")
@@ -54,6 +54,14 @@ def get_analysis_image(job_id: str):
     if not img_path.exists():
         raise HTTPException(status_code=404, detail="Image not found")
     return FileResponse(img_path, media_type="image/png")
+
+
+@app.get("/api/analyses/{job_id}/heatmap")
+def get_analysis_heatmap(job_id: str):
+    hm_path = pipeline.cache_dir / job_id / "heatmap.png"
+    if not hm_path.exists():
+        raise HTTPException(status_code=404, detail="Heatmap not found")
+    return FileResponse(hm_path, media_type="image/png")
 
 
 @app.get("/api/analyses/{job_id}/nucleus/{nucleus_id}/gradcam")
@@ -83,6 +91,7 @@ def export_html_report(job_id: str):
 
     sp = res["spatial_metrics"]
     nn = sp["nn_distances"]
+    ta = res["tissue_analysis"]
     rows_cls = "".join(
         f"<tr><td>{c}</td><td>{sp['counts'][c]}</td><td>{100 * sp['fractions'][c]:.1f}%</td>"
         f"<td>{sp['class_density_per_mp'][c]:.1f}</td></tr>"
@@ -98,6 +107,15 @@ def export_html_report(job_id: str):
         f"<li><b>{k}:</b> {f'{v:.1f} px' if v is not None else 'N/A'}</li>"
         for k, v in nn.items()
     )
+    neo = res["summary"].get("neoplastic_cells")
+    neo_line = f"<li><b>PanNuke Neoplastic Cells (P &ge; 0.5):</b> {neo}</li>" if neo is not None else ""
+    tissue_line = (
+        f"<li><b>Tissue Staging (BACH AttnMIL):</b> {html.escape(str(ta['predicted_tissue_class']))} "
+        f"(Cancer Prob: {100 * ta['tumour_probability']:.1f}%)</li>"
+        if ta.get("status") == "ready"
+        else f"<li><b>Tissue Staging:</b> {html.escape(ta['message'])}</li>"
+    )
+
     body = f"""<!doctype html>
 <html><head><meta charset="utf-8"><title>PathoGraph-CV Report - {html.escape(res['filename'])}</title>
 <style>
@@ -113,12 +131,13 @@ th {{ background: #f1f5f9; }}
 <b>Job ID:</b> {res['job_id']} &nbsp;|&nbsp; <b>Inference:</b> {res['elapsed_ms']} ms</p>
 <h2>Summary</h2>
 <ul>
-  <li><b>Detected Nuclei:</b> {res['summary']['total_cells']} (Flagged Uncertain/OOD: {res['summary']['uncertain_cells']})</li>
+  <li><b>Detected Nuclei:</b> {res['summary']['total_cells']} (Uncertain/OOD: {res['summary']['uncertain_cells']})</li>
+  {neo_line}
+  {tissue_line}
   <li><b>Cell Density:</b> {res['summary']['density_per_mp']} cells / MP</li>
   <li><b>Lymphocyte-to-Epithelial Ratio:</b> {res['summary']['lym_to_epi_ratio']}</li>
-  <li><b>Tissue Cancer Module (Phase 3):</b> {html.escape(res['tissue_analysis']['message'])}</li>
 </ul>
-<h2>Cell Composition</h2>
+<h2>Cell Composition (MoNuSAC 4-Class)</h2>
 <table><tr><th>Class</th><th>Count</th><th>Fraction</th><th>Density (/MP)</th></tr>{rows_cls}</table>
 <h2>Nearest-Neighbor Distances (Median)</h2>
 <ul>{nn_html}</ul>
@@ -138,6 +157,8 @@ async def analyze(
     fg_thresh: float = Form(default=0.45),
     seed_thresh: float = Form(default=0.55),
     um_per_px: float | None = Form(default=None),
+    stain_match: bool = Form(default=False),
+    scale_factor: float = Form(default=1.0),
 ):
     if file is not None:
         raw = await file.read()
@@ -148,12 +169,18 @@ async def analyze(
         img_rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
         name = file.filename or "uploaded_image.png"
     elif sample_id:
-        root = Path("data/MoNuSAC_images_and_annotations")
-        match = next((s for s in find_samples(root) if s.image_path.name == sample_id), None)
+        samples_list = pipeline.list_sample_images(limit=50)
+        match = next((s for s in samples_list if s["sample_id"] == sample_id or Path(s["path"]).name == sample_id), None)
         if match is None:
             raise HTTPException(status_code=404, detail=f"Sample not found: {sample_id}")
-        img_rgb = load_image_rgb(match.image_path)
-        name = match.image_path.name
+        img_rgb = load_image_rgb(match["path"])
+        name = Path(match["path"]).name
+        # Auto-harmonize BACH samples (0.42 um/px pale H&E) if caller left defaults
+        if match["dataset"] == "BACH":
+            stain_match = True
+            scale_factor = 1.5
+            if um_per_px is None:
+                um_per_px = 0.42
     else:
         raise HTTPException(status_code=400, detail="Provide either an uploaded file or sample_id")
 
@@ -163,6 +190,8 @@ async def analyze(
         fg_thresh=fg_thresh,
         seed_thresh=seed_thresh,
         um_per_px=um_per_px,
+        stain_match=stain_match,
+        scale_factor=scale_factor,
     )
 
 

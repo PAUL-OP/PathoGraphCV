@@ -35,19 +35,23 @@
 | `stage6_train_segmenter.py` | Phase 2 `ResNet18-UNet` training (`fg` + `boundary` + `dist` on MoNuSAC polygons) |
 | `stage6_eval_end_to_end.py` | Phase 2 end-to-end `UNet -> Watershed -> ResNet18 (+ NodeMLP)` evaluation |
 | `stage7_spatial_uncertainty_xai.py` | Phase 4 spatial TME error analysis, 3-seed ensemble uncertainty/OOD & Grad-CAM checks |
-| `src/api/` | Phase 5 FastAPI backend (`pipeline.py`, `app.py`): inference, SQLite cache, Grad-CAM, GeoJSON & HTML report |
+| `stage8_train_bach.py` | Phase 3 BACH 4-class breast tissue `AttnMILTissueNet` 3-seed training + ROI heatmaps |
+| `stage8_bach_fusion.py` | Phase 3 scale+stain harmonized cell graphs, `ROIGATv2`, and late-fusion ablation |
+| `stage9_train_pannuke.py` | Phase 3 PanNuke 5-class neoplastic nucleus classifier (`fold1 -> fold2 -> fold3`) |
+| `src/tissue/` | Phase 3 BACH loader, stratified `280/60/60` split, and `3x4` `224x224` tile bag extractor (`bach.py`) |
+| `src/api/` | Phase 5 FastAPI backend (`pipeline.py`, `app.py`): inference, SQLite cache, Grad-CAM, BACH heatmap, GeoJSON & HTML report |
 | `frontend/` | Phase 5 React + Vite dashboard (`App.jsx`, `styles.css`, built to `frontend/dist/`) |
 | `docs/PLAN.md` | Consolidated expansion plan & phased roadmap |
-| `src/preprocessing/` | XML parser, nucleus table builder, patient-level split, visualization, TCGA organ map |
-| `src/detection/` | `masks.py` (XML rasterizer w/ Ambiguous ignore), `postprocess.py` (sliding-window + seeded EDT watershed) |
+| `src/preprocessing/` | XML parser, nucleus table, patient split, TCGA organ map, tissue-masked RGB stain matcher (`stain.py`) |
+| `src/detection/` | `masks.py` (XML rasterizer w/ Ambiguous ignore), `postprocess.py` (sliding-window + `find_objects` EDT watershed) |
 | `src/spatial/` | `tme_metrics.py` (density, composition, nearest-neighbor distances, 4×4 neighborhood matrix) |
 | `src/uncertainty/` | `ood.py` (3-seed calibrated ensemble, entropy, disagreement, Mahalanobis OOD, risk-coverage) |
 | `src/explain/` | `gradcam.py` (`ResNet18` layer4 Grad-CAM + perturbation faithfulness tests) |
 | `src/training/` | `dataset.py`, `augment.py`, `losses.py`, `engine.py` |
-| `src/models/` | `cnn_baseline.py`, `graph_models.py`, `unet_resnet18.py` |
+| `src/models/` | `cnn_baseline.py`, `graph_models.py` (`NodeMLP`/`NodeGCN`/`NodeGATv2`/`ROIGATv2`), `unet_resnet18.py`, `tissue_mil.py` |
 | `src/graph/builder.py` | Per-image spatial cell graphs (k-NN / radius, edge `[dist, dx, dy]`, morph features, shuffled-edge control) |
 | `src/evaluation/` | `metrics.py`, `bootstrap.py`, `calibration.py`, `seg_metrics.py` (Dice, IoU, PQ, typed det F1) |
-| `data/` | Raw MoNuSAC data, `nuclei.csv`, `splits.csv`, `crops_96.npy`, `crops_128.npy`, `embeddings_resnet18_ce.npz`, `seg_tiles_256.npz` |
+| `data/` | MoNuSAC (`nuclei.csv`, `crops_*.npy`, `seg_tiles_256.npz`), BACH (`bach_splits.csv`, `bach_bags_224.npz`, `bach_cell_graphs.pt`), PanNuke (`pannuke_images_256.npy`, `pannuke_nuclei.csv`) |
 | `checkpoints/` | Saved best-val-F1 model weights (`*.pt`) |
 | `results/` | Evaluation JSONs, confusion matrix PNGs, and stage check plots |
 
@@ -98,27 +102,49 @@
   - **E2E Unmatched vs Matched AUROC:** `Entropy 0.694`, `Disagreement 0.690`, `Mahalanobis 0.610` (modest because many unmatched detections are real unannotated cells rather than artifacts).
   - **Grad-CAM Faithfulness Check (200 crops):** Masking center `48×48` nucleus drops confidence by `0.2668` vs surround `0.1496` (model genuinely relies on center cell), while coarse `4×4` `layer4` Grad-CAM top-25% masking (`0.2473`) drops less than random-25% pixel-noise masking (`0.5227`)—confirming Grad-CAM is only a coarse visual aid.
 
-### Phase 5 — Interactive Web Dashboard (Complete — Ready for Phase 3 Slot)
+### Phase 3 — Tissue Cancer Detection, Neoplastic Cells & Cross-Dataset Fusion (Complete)
+- **Datasets Acquired & Cached:**
+  - **BACH (ICIAR2018):** `400` breast H&E microscopy ROIs (`Normal: 100`, `Benign: 100`, `InSitu: 100`, `Invasive: 100`, `1536×2048` `.tif`, `0.42 um/px`), stratified `280 / 60 / 60` split (`data/bach_splits.csv`), tiled into `3×4` `224×224` bags (`data/bach_bags_224.npz`).
+  - **PanNuke (`RationAI/PanNuke`):** `7,901` patches (`data/pannuke_images_256.npy`) and `189,115` nuclei across 5 classes (`Neoplastic`, `Inflammatory`, `Connective`, `Dead`, `Epithelial`, `data/pannuke_nuclei.csv`; fold1 `63,023` train / fold2 `59,687` val / fold3 `66,654` test).
+- **BACH Tissue Cancer Classifier (`stage8_train_bach.py`, `src/models/tissue_mil.py`, `results/phase3_bach_tissue.json`):**
+  - `AttnMILTissueNet` (`ResNet18` + gated attention MIL pooling + ROI/tile heads) trained for 12 epochs across 3 seeds (`42, 0, 1` → `checkpoints/bach_attnmil_seed{42,0,1}.pt`).
+  - **Single-seed Test Mean (`60` ROIs):** `Macro-F1 = 0.8380 ± 0.0282` | `Cancer AUROC (InSitu+Invasive vs Normal+Benign) = 0.9970 ± 0.0042` (`42: 0.7991 / 0.9911`, `0: 0.8499 / 1.0000`, `1: 0.8652 / 1.0000`).
+  - **3-Seed Calibrated Ensemble (`60` test ROIs):** **`Macro-F1 = 0.8657` | `Acc = 0.8667` | `Cancer AUROC = 1.0000` | `ECE = 0.0829`**.
+- **PanNuke 5-Class Neoplastic Cell Classifier (`stage9_train_pannuke.py`, `checkpoints/pannuke_resnet18_5class.pt`, `results/phase3_pannuke_neoplastic.json`):**
+  - Trained on fold1 (`63k`), validated on fold2 (`59.6k`), tested on fold3 (`66,654` nuclei, `4` epochs): **`Macro-F1 = 0.7756` | `Acc = 0.8279` | `Bal-Acc = 0.7736` | `Neoplastic F1 = 0.8848` | `Neoplastic AUROC = 0.9668`** | ECE `0.0294 → 0.0023` (`T = 1.196`).
+- **Cross-Dataset Stain + Scale Harmonisation & `find_objects` Speedup:**
+  - MoNuSAC's segmenter (`0.25 um/px`, dark TCGA H&E) dropped to only `3–36` detections on pale BACH (`0.42 um/px`) without adaptation. Adding `1.5×` scale matching and tissue-masked RGB stain matching (`src/preprocessing/stain.py`, targeting MoNuSAC tissue RGB mean `[144.2, 67.5, 167.9]`) recovered `200` (`n001.tif`) and `692` (`iv001.tif`) detections.
+  - Replaced the `np.where(inst_map == inst_id)` full-image loop in `src/detection/postprocess.py` (`maps_to_instances`) with `scipy.ndimage.find_objects(inst_map)`, cutting `2304×3072` BACH inference (`unet=2.49s + watershed=0.85s`) to `3.34s` total.
+- **Controlled BACH Cell-Graph & Late Fusion Ablation (`stage8_bach_fusion.py`, `ROIGATv2`, `results/phase3_bach_fusion.json`):**
+  - Extracted harmonized cell graphs for all `400` BACH ROIs (`data/bach_cell_graphs.pt`, `1714.5s`) and ran 3-seed (`42, 0, 1`) ablations:
+    - `tme_mlp`: Macro-F1 `0.432 ± 0.100`, Acc `0.439`, Cancer AUROC `0.726 ± 0.043`
+    - `gatv2`: Macro-F1 `0.447 ± 0.026`, Acc `0.456`, Cancer AUROC `0.834 ± 0.020`
+    - `gatv2_shuffled`: Macro-F1 `0.476 ± 0.021`, Acc `0.483`, Cancer AUROC `0.858 ± 0.009`
+    - `tissue_frozen_head`: Macro-F1 `0.826 ± 0.020`, Acc `0.828`, Cancer AUROC `0.999 ± 0.001`
+    - `fusion`: Macro-F1 `0.821 ± 0.008`, Acc `0.822`, Cancer AUROC `1.000 ± 0.001`
+  - **Honest Takeaway:** `ROIGATv2` alone (`0.447` F1) did not surpass the shuffled-edge control (`0.476` F1), and late `fusion` (`0.821` F1) matched rather than exceeded `AttnMILTissueNet` (`0.838` single-seed, `0.8657` 3-seed ensemble). The dashboard therefore keeps the specialized tissue cancer model and cell/PanNuke ensemble cleanly decoupled.
+
+### Phase 5 — Interactive Web Dashboard (Complete — Phase 3 Wired Live)
 - Built **FastAPI** backend (`src/api/pipeline.py`, `src/api/app.py`) + **React/Vite** viewer (`frontend/src/App.jsx`, built to `frontend/dist/`) with SQLite job persistence (`results/pathograph.db`) and disk cache (`results/web_cache/`).
-- Features: `.png/.jpg/.tif` upload + 1-click MoNuSAC test sample runner, pan/zoom HTML5 canvas viewer, polygon/centroid/spatial-graph (`k=8`) overlays, live confidence threshold slider + magenta uncertainty flags, click-a-nucleus Grad-CAM + probability/OOD inspector, spatial TME stats + $4\times 4$ neighborhood heatmap, QuPath-compatible GeoJSON & HTML report export, and a `tissue_analysis` API slot ready for Phase 3 (BACH tumour classifier).
-- Verified end-to-end (`TCGA-55-1594-01Z-00-DX1_001.tif`): `382` cells, `1,715` graph edges, `2,557 ms` on `RTX 2050`.
+- Features: `.png/.jpg/.tif` upload + 1-click MoNuSAC & BACH held-out test sample runner, pan/zoom HTML5 canvas viewer, polygon/centroid/spatial-graph (`k=8`)/magenta uncertainty/BACH **Tumour Heatmap** overlays, optional **Stain+Scale Match** toggle, live confidence threshold slider, click-a-nucleus **Grad-CAM** + MoNuSAC 4-class + **PanNuke Neoplastic Prob** inspector, spatial TME stats + $4\times 4$ neighborhood matrix, BACH **Tissue Cancer Staging** card (`Normal/Benign/InSitu/Invasive` + ROI-gated tumour probability), and QuPath-compatible GeoJSON & HTML report export.
+- Verified end-to-end on RTX 2050: MoNuSAC `TCGA-55-1594-01Z-00-DX1_001.tif` (`382` cells, `2,557 ms`); BACH `bach:is001.tif` (`669` cells, `245` neoplastic, `6,877 ms`, `InSitu` prob `0.9602`, tumour prob `0.996`, heatmap + report + GeoJSON HTTP `200`).
 
 ### Git State
-- Clean initial commit `0e34ba2` on `main` (`origin`: `https://github.com/PAUL-OP/PathoGraphCV.git`). Remember to commit Phase 0 & Phase 1 additions (`docs/PLAN.md`, `stage4_audit.py`, `stage5_*`, `src/graph/`, `src/models/graph_models.py`, `src/evaluation/bootstrap.py`, `calibration.py`, `results/phase*.json`, `HANDOFF.md`).
+- Initial commit `0e34ba2` on `main` (`origin`: `https://github.com/PAUL-OP/PathoGraphCV.git`). Commit all Phase 0–5 additions (tracked scripts, `src/`, `frontend/src/`, `results/*.json`, `results/*.png`, `docs/PLAN.md`, `README.md`, `HANDOFF.md`) — `.gitignore` already excludes `data/`, `checkpoints/`, `results/web_cache/`, `results/pathograph.db`, `frontend/dist/`, and `frontend/node_modules/`.
 
 ---
 
 ## 4. Known Issues & What Needs To Be Done
 
 1. ~~**Fix `stage4_summary.py` aggregation bug:**~~ *(Done)*
-2. **Optional Phase 0/1 polish:**
+2. **Optional polish / future work (not blocking):**
    - Run `seed 0, 1` for `focal` and `weighted_ce --weight-power 0.5` if desired, and/or evaluate on the **official MoNuSAC test set** (`101` images / `25` patients).
-   - Optional Phase 1 tight-crop control: train `ResNet18` on `64×64` tight crops to measure pure cell-vs-neighborhood separation.
-3. ~~**Version control cleanup:**~~ *(Done — clean initial commit on `main`; commit new Phase 0/1 files when ready)*
+   - Optional Phase 1 tight-crop control: train `ResNet18` on `64×64` tight crops to isolate pure nuclear vs neighborhood context.
+   - True WSI gigapixel tiling (e.g. OpenSlide + DeepZoom on BACH `.svs` WSIs) remains a natural future extension beyond ROI microscopy images.
+3. ~~**Version control cleanup:**~~ *(Done — `.gitignore` updated to exclude datasets, checkpoints, runtime DB/cache, and frontend build outputs)*
 4. ~~**Phase 2 — Automatic Nucleus Detection & Segmentation:**~~ *(Done — `checkpoints/unet_resnet18_seg.pt`, `results/phase2_e2e.json`, `results/stage6_e2e_samples.png`)*
-5. **Remaining — Phase 3 (tomorrow after downloading BACH / PanNuke):**
-   - **Phase 3 (Requires `BACH` ~10.4 GB in `data/BACH/` and/or `PanNuke` ~2–3 GB in `data/PanNuke/`):** Train breast cancer tissue classifier + Grad-CAM tumour heatmap and plug into `PathoGraphPipeline._tissue_model` / `tissue_analysis` slot in `src/api/pipeline.py` (dashboard UI slot is already wired).
-   - ~~**Phase 5 — Interactive Dashboard:**~~ *(Done — launch via `uvicorn src.api.app:app --port 8000`)*
+5. ~~**Phase 3 — Tissue Cancer Staging, Neoplastic Cells & Fusion Ablation:**~~ *(Done — `checkpoints/bach_attnmil_seed*.pt`, `checkpoints/pannuke_resnet18_5class.pt`, `results/phase3_*.json`, wired live into FastAPI + React)*
+6. ~~**Phase 5 — Interactive Dashboard:**~~ *(Done — launch via `uvicorn src.api.app:app --port 8000`)*
 
 ---
 
@@ -142,6 +168,11 @@
 
 # Run Phase 4 spatial TME, uncertainty/OOD, and Grad-CAM audit
 .\venv\Scripts\python.exe stage7_spatial_uncertainty_xai.py
+
+# Phase 3: BACH tissue MIL, PanNuke neoplastic cell classifier, & cell-graph fusion study
+.\venv\Scripts\python.exe stage8_train_bach.py --epochs 12 --batch-size 4 --seeds 42 0 1
+.\venv\Scripts\python.exe stage9_train_pannuke.py --epochs 4 --batch-size 64
+.\venv\Scripts\python.exe stage8_bach_fusion.py
 
 # Launch Phase 5 web dashboard (serves built React UI + FastAPI at http://127.0.0.1:8000)
 .\venv\Scripts\uvicorn.exe src.api.app:app --host 127.0.0.1 --port 8000

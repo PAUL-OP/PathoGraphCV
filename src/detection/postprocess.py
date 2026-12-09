@@ -3,7 +3,7 @@
 import cv2
 import numpy as np
 import torch
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import distance_transform_edt, find_objects
 
 from src.training.augment import MEAN, STD
 
@@ -126,21 +126,25 @@ def maps_to_instances(
     if next_id == 1:
         return inst_map, instances
 
-    # Extract geometry for every kept instance
-    for inst_id in range(1, next_id):
-        ys, xs = np.where(inst_map == inst_id)
-        if len(ys) < min_area:
-            inst_map[ys, xs] = 0
+    # Extract geometry in a single C scan via find_objects (avoids full-image np.where per nucleus)
+    slices = find_objects(inst_map)
+    for inst_id, sl in enumerate(slices, start=1):
+        if sl is None:
             continue
-        x0, x1 = int(xs.min()), int(xs.max())
-        y0, y1 = int(ys.min()), int(ys.max())
-        cx, cy = float(xs.mean()), float(ys.mean())
+        sy, sx = sl
+        sub = (inst_map[sy, sx] == inst_id).astype(np.uint8)
+        ys_l, xs_l = np.where(sub)
+        if len(ys_l) < min_area:
+            inst_map[sy, sx][sub > 0] = 0
+            continue
+        x0, y0 = sx.start + int(xs_l.min()), sy.start + int(ys_l.min())
+        x1, y1 = sx.start + int(xs_l.max()), sy.start + int(ys_l.max())
+        cx, cy = float(sx.start + xs_l.mean()), float(sy.start + ys_l.mean())
 
-        sub = (inst_map[y0:y1 + 1, x0:x1 + 1] == inst_id).astype(np.uint8)
         contours, _ = cv2.findContours(sub, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         if contours:
             cnt = max(contours, key=cv2.contourArea).squeeze(1)
-            poly = (cnt + np.array([[x0, y0]])).tolist() if cnt.ndim == 2 else [[x0, y0]]
+            poly = (cnt + np.array([[sx.start, sy.start]])).tolist() if cnt.ndim == 2 else [[x0, y0]]
         else:
             poly = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
 
@@ -152,7 +156,7 @@ def maps_to_instances(
             "y_min": float(y0),
             "x_max": float(x1),
             "y_max": float(y1),
-            "area": float(len(ys)),
+            "area": float(len(ys_l)),
             "polygon": poly,
         })
 

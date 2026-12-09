@@ -1,0 +1,42 @@
+{
+  "tme_mlp": {
+    "macro_f1_mean": 0.43161146530522093,
+    "macro_f1_std": 0.10030156284627789,
+    "accuracy_mean": 0.43888888888888894,
+    "accuracy_std": 0.09844469525927418,
+    "cancer_auroc_mean": 0.7262962962962961,
+    "cancer_auroc_std": 0.04326522028944379
+  },
+  "gatv2": {
+    "macro_f1_mean": 0.44728024560139884,
+    "macro_f1_std": 0.026076684474157785,
+    "accuracy_mean": 0.45555555555555555,
+    "accuracy_std": 0.028327886186626575,
+    "cancer_auroc_mean": 0.8344444444444444,
+    "cancer_auroc_std": 0.01989685336083451
+  },
+  "gatv2_shuffled": {
+    "macro_f1_mean": 0.4756454551504607,
+    "macro_f1_std": 0.02114920137527576,
+    "accuracy_mean": 0.48333333333333334,
+    "accuracy_std": 0.02357022603955158,
+    "cancer_auroc_mean": 0.8577777777777778,
+    "cancer_auroc_std": 0.008654312181887383
+  },
+  "tissue_frozen_head": {
+    "macro_f1_mean": 0.8264081915523332,
+    "macro_f1_std": 0.01997559753313038,
+    "accuracy_mean": 0.8277777777777778,
+    "accuracy_std": 0.02078698548207743,
+    "cancer_auroc_mean": 0.9988888888888888,
+    "cancer_auroc_std": 0.0009072184232530348
+  },
+  "fusion": {
+    "macro_f1_mean": 0.821406158946577,
+    "macro_f1_std": 0.007775065485197968,
+    "accuracy_mean": 0.8222222222222223,
+    "accuracy_std": 0.007856742013183886,
+    "cancer_auroc_mean": 0.9996296296296295,
+    "cancer_auroc_std": 0.0005237828008789013
+  }
+}

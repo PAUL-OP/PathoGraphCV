@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const CLASSES = ["Epithelial", "Lymphocyte", "Macrophage", "Neutrophil"];
+const BACH_CLASSES = ["Normal", "Benign", "InSitu", "Invasive"];
 const CLASS_COLORS = {
   Epithelial: "#ef4444",
   Lymphocyte: "#14b8a6",
@@ -12,6 +13,12 @@ const CLASS_FILLS = {
   Lymphocyte: "rgba(20, 184, 166, 0.24)",
   Macrophage: "rgba(245, 158, 11, 0.26)",
   Neutrophil: "rgba(59, 130, 246, 0.26)",
+};
+const BACH_COLORS = {
+  Normal: "#10b981",
+  Benign: "#38bdf8",
+  InSitu: "#f59e0b",
+  Invasive: "#ef4444",
 };
 
 function Toggle({ label, checked, onChange }) {
@@ -43,6 +50,7 @@ export default function App() {
   const [samples, setSamples] = useState([]);
   const [selectedSample, setSelectedSample] = useState("");
   const [umPerPx, setUmPerPx] = useState("");
+  const [stainMatchUpload, setStainMatchUpload] = useState(false);
   const [history, setHistory] = useState([]);
   const [analysis, setAnalysis] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -51,6 +59,7 @@ export default function App() {
   // Overlay & filter state
   const [showPolygons, setShowPolygons] = useState(true);
   const [showCentroids, setShowCentroids] = useState(true);
+  const [showHeatmap, setShowHeatmap] = useState(true);
   const [showEdges, setShowEdges] = useState(false);
   const [flagUncertain, setFlagUncertain] = useState(true);
   const [hideBelowConf, setHideBelowConf] = useState(false);
@@ -71,7 +80,9 @@ export default function App() {
   const viewerRef = useRef(null);
   const canvasRef = useRef(null);
   const imgRef = useRef(null);
+  const heatmapRef = useRef(null);
   const [imgLoaded, setImgLoaded] = useState(false);
+  const [heatmapLoaded, setHeatmapLoaded] = useState(false);
   const [view, setView] = useState({ scale: 1, ox: 0, oy: 0 });
   const dragRef = useRef({ active: false, moved: false, sx: 0, sy: 0, ox: 0, oy: 0 });
   const fileInputRef = useRef(null);
@@ -130,6 +141,9 @@ export default function App() {
     setAnalysis(res);
     setHoveredInfo(null);
     setImgLoaded(false);
+    setHeatmapLoaded(false);
+    heatmapRef.current = null;
+
     const img = new Image();
     img.onload = () => {
       imgRef.current = img;
@@ -137,6 +151,15 @@ export default function App() {
       requestAnimationFrame(() => fitToView(img.width, img.height));
     };
     img.src = res.image_url;
+
+    if (res.tissue_analysis?.heatmap_url) {
+      const hm = new Image();
+      hm.onload = () => {
+        heatmapRef.current = hm;
+        setHeatmapLoaded(true);
+      };
+      hm.src = res.tissue_analysis.heatmap_url;
+    }
 
     if (res.nuclei && res.nuclei.length > 0) {
       inspectNucleus(res.nuclei[0], res.job_id);
@@ -168,6 +191,10 @@ export default function App() {
     if (!f) return;
     const fd = new FormData();
     fd.append("file", f);
+    if (stainMatchUpload) {
+      fd.append("stain_match", "true");
+      fd.append("scale_factor", "1.5");
+    }
     runAnalysis(fd);
     e.target.value = "";
   };
@@ -217,6 +244,10 @@ export default function App() {
     ctx.translate(view.ox, view.oy);
     ctx.scale(view.scale, view.scale);
     ctx.drawImage(img, 0, 0);
+
+    if (showHeatmap && heatmapLoaded && heatmapRef.current) {
+      ctx.drawImage(heatmapRef.current, 0, 0, img.width, img.height);
+    }
 
     if (showEdges && analysis.edges) {
       ctx.strokeStyle = "rgba(148, 163, 184, 0.38)";
@@ -278,7 +309,7 @@ export default function App() {
     }
 
     ctx.restore();
-  }, [analysis, imgLoaded, view, filteredNuclei, showPolygons, showCentroids, showEdges, flagUncertain, minConf, hideBelowConf, selectedNucleus, hoveredInfo, visibleClasses]);
+  }, [analysis, imgLoaded, heatmapLoaded, showHeatmap, view, filteredNuclei, showPolygons, showCentroids, showEdges, flagUncertain, minConf, hideBelowConf, selectedNucleus, hoveredInfo, visibleClasses]);
 
   const zoomAt = (factor, mx, my) => {
     setView((v) => {
@@ -344,6 +375,7 @@ export default function App() {
   };
 
   const sp = analysis?.spatial_metrics;
+  const ta = analysis?.tissue_analysis;
   const totalCells = analysis?.summary?.total_cells || 0;
 
   return (
@@ -357,6 +389,11 @@ export default function App() {
 
         <div className="controls">
           <input ref={fileInputRef} type="file" accept=".png,.jpg,.jpeg,.tif,.tiff" hidden onChange={handleUpload} />
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.84rem", color: "var(--muted)", cursor: "pointer" }}
+                 title="Enable for pale H&E / ~20x uploads (BACH-like images)">
+            <input type="checkbox" checked={stainMatchUpload} onChange={(e) => setStainMatchUpload(e.target.checked)} />
+            Stain+Scale Match
+          </label>
           <button className="btn btn-primary" disabled={loading} onClick={() => fileInputRef.current?.click()}>
             {loading ? "Analyzing..." : "+ Upload Image"}
           </button>
@@ -365,7 +402,7 @@ export default function App() {
               <select className="input" value={selectedSample} onChange={(e) => setSelectedSample(e.target.value)}>
                 {samples.map((s) => (
                   <option key={s.sample_id} value={s.sample_id}>
-                    [{s.split}] {s.sample_id}
+                    {s.label || s.sample_id}
                   </option>
                 ))}
               </select>
@@ -392,9 +429,10 @@ export default function App() {
       )}
 
       <div className="page-content">
-        {/* TOP PANEL (Former Left Controls, laid out cleanly above the image) */}
+        {/* TOP PANEL */}
         <section className="panel-grid-top">
           <AccordionCard title="Viewer Layers" defaultOpen={true}>
+            <Toggle label="Tumour Heatmap (BACH)" checked={showHeatmap} onChange={setShowHeatmap} />
             <Toggle label="Nucleus Polygons" checked={showPolygons} onChange={setShowPolygons} />
             <Toggle label="Cell Centroids" checked={showCentroids} onChange={setShowCentroids} />
             <Toggle label="Spatial Graph (k=8)" checked={showEdges} onChange={setShowEdges} />
@@ -490,8 +528,8 @@ export default function App() {
             <div className="empty-stage">
               <div className="empty-box">
                 <div style={{ fontSize: "1.15rem", fontWeight: 700, marginBottom: 8 }}>PathoGraph-CV Spatial Viewer</div>
-                <p style={{ fontSize: "0.92rem", color: "var(--muted)", margin: 0, lineHeight: 1.5 }}>
-                  Click <b>Run Sample</b> or <b>+ Upload Image</b> in the top bar to run nuclear segmentation, calibrated 3-seed cell classification, OOD flagging, and spatial TME analytics.
+                <p style={{ fontSize: "0.94rem", color: "var(--muted)", margin: 0, lineHeight: 1.5 }}>
+                  Click <b>Run Sample</b> (try a <b>BACH</b> or <b>MoNuSAC</b> image) or <b>+ Upload Image</b> to run nuclear segmentation, calibrated 3-seed cell classification, PanNuke neoplastic scoring, BACH cancer tissue staging, and spatial TME analytics.
                 </p>
               </div>
             </div>
@@ -538,13 +576,58 @@ export default function App() {
             <div className="hover-tip" style={{ left: hoveredInfo.x, top: hoveredInfo.y }}>
               <span className="swatch" style={{ background: CLASS_COLORS[hoveredInfo.nuc.cell_type], width: 9, height: 9 }} />
               <b>{hoveredInfo.nuc.cell_type}</b> · {(hoveredInfo.nuc.confidence * 100).toFixed(0)}%
+              {hoveredInfo.nuc.neoplastic_prob !== null && (
+                <span> · Neo {(hoveredInfo.nuc.neoplastic_prob * 100).toFixed(0)}%</span>
+              )}
               {hoveredInfo.nuc.uncertain ? " (Uncertain)" : ""}
             </div>
           )}
         </main>
 
-        {/* BOTTOM PANEL (Former Right Inspector & Spatial Analytics, laid out cleanly below the image) */}
+        {/* BOTTOM PANEL */}
         <section className="panel-grid-bottom">
+          {/* TISSUE CANCER STAGING CARD */}
+          <AccordionCard
+            title="Tissue Cancer Staging (BACH)"
+            meta={ta?.status === "ready" && (
+              <span className={`pill ${ta.tumour_probability >= 0.5 ? "pill-warn" : "pill-info"}`}>
+                {ta.tumour_probability >= 0.5 ? "Cancer Suspected" : "Non-Cancerous"}
+              </span>
+            )}
+            defaultOpen={true}
+          >
+            {!ta || ta.status !== "ready" ? (
+              <div style={{ fontSize: "0.9rem", color: "var(--muted)" }}>
+                {ta?.message || "Run an image to compute tissue-level cancer staging and tumour heatmap."}
+              </div>
+            ) : (
+              <>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 10 }}>
+                  <span style={{ fontSize: "1.18rem", fontWeight: 700, color: BACH_COLORS[ta.predicted_tissue_class] }}>
+                    {ta.predicted_tissue_class}
+                  </span>
+                  <span style={{ fontSize: "1rem", fontWeight: 700 }}>
+                    P(Cancer): {(ta.tumour_probability * 100).toFixed(1)}%
+                  </span>
+                </div>
+                {BACH_CLASSES.map((c) => (
+                  <div key={c} className="bar-row">
+                    <span>{c}</span>
+                    <div className="bar-track">
+                      <div className="bar-fill" style={{ width: `${ta.probs[c] * 100}%`, background: BACH_COLORS[c] }} />
+                    </div>
+                    <span style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                      {(ta.probs[c] * 100).toFixed(1)}%
+                    </span>
+                  </div>
+                ))}
+                <div style={{ fontSize: "0.84rem", color: "var(--muted)", marginTop: 8 }}>
+                  {ta.message}
+                </div>
+              </>
+            )}
+          </AccordionCard>
+
           <AccordionCard
             title={`Cell Inspector ${selectedNucleus ? `#${selectedNucleus.id}` : ""}`}
             meta={selectedNucleus && (
@@ -555,13 +638,20 @@ export default function App() {
             defaultOpen={true}
           >
             {!selectedNucleus ? (
-              <div style={{ fontSize: "0.88rem", color: "var(--muted)" }}>
-                Click any detected nucleus in the image above to inspect its Grad-CAM map, calibrated probabilities, and OOD score.
+              <div style={{ fontSize: "0.9rem", color: "var(--muted)" }}>
+                Click any detected nucleus in the image above to inspect its Grad-CAM map, calibrated probabilities, PanNuke neoplastic score, and OOD score.
               </div>
             ) : (
               <>
-                <div style={{ fontSize: "1.12rem", fontWeight: 700, color: CLASS_COLORS[selectedNucleus.cell_type], marginBottom: 8 }}>
-                  {selectedNucleus.cell_type} ({(selectedNucleus.confidence * 100).toFixed(1)}%)
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
+                  <span style={{ fontSize: "1.12rem", fontWeight: 700, color: CLASS_COLORS[selectedNucleus.cell_type] }}>
+                    {selectedNucleus.cell_type} ({(selectedNucleus.confidence * 100).toFixed(1)}%)
+                  </span>
+                  {selectedNucleus.neoplastic_prob !== null && (
+                    <span className={`pill ${selectedNucleus.neoplastic_prob >= 0.5 ? "pill-warn" : "pill-info"}`}>
+                      PanNuke: {selectedNucleus.pannuke_type} ({(selectedNucleus.neoplastic_prob * 100).toFixed(0)}% Neo)
+                    </span>
+                  )}
                 </div>
                 {CLASSES.map((c) => (
                   <div key={c} className="bar-row">
@@ -574,7 +664,7 @@ export default function App() {
                     </span>
                   </div>
                 ))}
-                <div style={{ fontSize: "0.9rem", color: "var(--muted)", marginTop: 10 }}>
+                <div style={{ fontSize: "0.88rem", color: "var(--muted)", marginTop: 10 }}>
                   Entropy <b>{selectedNucleus.entropy}</b> · Disagreement <b>{selectedNucleus.disagreement}</b> ·
                   Mahalanobis <b>{selectedNucleus.mahalanobis}</b>
                 </div>
@@ -590,7 +680,7 @@ export default function App() {
                         <span>Grad-CAM (Layer 4)</span>
                       </div>
                     </div>
-                    <div style={{ fontSize: "0.86rem", color: "var(--muted)", marginTop: 8 }}>
+                    <div style={{ fontSize: "0.84rem", color: "var(--muted)", marginTop: 8 }}>
                       {gradcamData.note}
                     </div>
                   </>
@@ -605,7 +695,10 @@ export default function App() {
                 <div className="metric-grid">
                   <div className="metric-box">
                     <div className="metric-val">{analysis.summary.total_cells}</div>
-                    <div className="metric-lbl">Nuclei ({analysis.summary.uncertain_cells} uncertain)</div>
+                    <div className="metric-lbl">
+                      Nuclei ({analysis.summary.uncertain_cells} unc.
+                      {analysis.summary.neoplastic_cells !== null ? ` · ${analysis.summary.neoplastic_cells} neo.` : ""})
+                    </div>
                   </div>
                   <div className="metric-box">
                     <div className="metric-val">
@@ -626,8 +719,19 @@ export default function App() {
                 </div>
               </AccordionCard>
 
+              <AccordionCard title="Export Results" defaultOpen={true}>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <a className="btn" href={`/api/analyses/${analysis.job_id}/geojson`}>GeoJSON (QuPath)</a>
+                  <a className="btn" href={`/api/analyses/${analysis.job_id}/report`}>HTML Report</a>
+                  <a className="btn" href={`/api/analyses/${analysis.job_id}`} target="_blank" rel="noreferrer">Raw JSON</a>
+                </div>
+                <div style={{ fontSize: "0.86rem", color: "var(--muted)", marginTop: 10 }}>
+                  GeoJSON polygons can be dragged directly into QuPath to inspect cell classes, calibrated probabilities, and PanNuke neoplastic scores.
+                </div>
+              </AccordionCard>
+
               <AccordionCard title="Neighborhood Composition (k=8 within 120 px)" className="card-wide" defaultOpen={true}>
-                <div style={{ fontSize: "0.88rem", color: "var(--muted)", marginBottom: 12 }}>
+                <div style={{ fontSize: "0.9rem", color: "var(--muted)", marginBottom: 12 }}>
                   Row = center cell type · Column = average % of spatial neighbors belonging to each class
                 </div>
                 <div className="heat-grid">
@@ -653,19 +757,6 @@ export default function App() {
                 </div>
               </AccordionCard>
             </>
-          )}
-
-          {analysis && (
-            <AccordionCard title="Export & Phase 3" defaultOpen={true}>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <a className="btn" href={`/api/analyses/${analysis.job_id}/geojson`}>GeoJSON (QuPath)</a>
-                <a className="btn" href={`/api/analyses/${analysis.job_id}/report`}>HTML Report</a>
-                <a className="btn" href={`/api/analyses/${analysis.job_id}`} target="_blank" rel="noreferrer">Raw JSON</a>
-              </div>
-              <div style={{ fontSize: "0.82rem", color: "var(--muted)", marginTop: 10 }}>
-                {analysis.tissue_analysis?.message}
-              </div>
-            </AccordionCard>
           )}
         </section>
       </div>
