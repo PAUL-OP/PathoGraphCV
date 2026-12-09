@@ -23,21 +23,19 @@
 
 | Path | Purpose |
 | :--- | :--- |
-| `stage1_explore.py` | Dataset exploration & sample visualizations |
-| `stage2_build_table.py`, `stage2_extract_crops.py` | Build `data/nuclei.csv`, `data/splits.csv`, and `data/crops_*.npy` |
-| `check_boxes.py`, `check_crops.py`, `check_split.py` | Verification scripts for bounding boxes, crops, and patient splits |
-| `stage3_check_data.py`, `stage3_check_gpu.py` | DataLoader / augmentation & CUDA checks |
-| `profile_speed.py`, `profile_variants.py` | Training/augmentation throughput profiling |
-| `stage3_train_baseline.py` | Main ResNet18 training + val/test evaluation script |
-| `stage4_summary.py`, `stage4_audit.py` | Multi-seed summary table + organ audit, 95% patient bootstrap CIs & calibration |
-| `stage5_extract_embeddings.py` | Extracts `512-d` ResNet18 embeddings + logits to `data/embeddings_resnet18_ce.npz` |
-| `stage5_graph_study.py` | Phase 1 controlled spatial graph study (`NodeMLP`, `NodeGCN`, `NodeGATv2`, shuffled edges) |
-| `stage6_train_segmenter.py` | Phase 2 `ResNet18-UNet` training (`fg` + `boundary` + `dist` on MoNuSAC polygons) |
-| `stage6_eval_end_to_end.py` | Phase 2 end-to-end `UNet -> Watershed -> ResNet18 (+ NodeMLP)` evaluation |
-| `stage7_spatial_uncertainty_xai.py` | Phase 4 spatial TME error analysis, 3-seed ensemble uncertainty/OOD & Grad-CAM checks |
-| `stage8_train_bach.py` | Phase 3 BACH 4-class breast tissue `AttnMILTissueNet` 3-seed training + ROI heatmaps |
-| `stage8_bach_fusion.py` | Phase 3 scale+stain harmonized cell graphs, `ROIGATv2`, and late-fusion ablation |
-| `stage9_train_pannuke.py` | Phase 3 PanNuke 5-class neoplastic nucleus classifier (`fold1 -> fold2 -> fold3`) |
+| `scripts/pipeline/stage1_explore.py` | Dataset exploration & sample visualizations |
+| `scripts/pipeline/stage2_build_table.py`, `stage2_extract_crops.py` | Build `data/nuclei.csv`, `data/splits.csv`, and `data/crops_*.npy` |
+| `scripts/checks/` | `check_boxes.py`, `check_crops.py`, `check_split.py`, `find_rare.py`, `stage3_check_*.py`, `profile_*.py` |
+| `scripts/pipeline/stage3_train_baseline.py` | Main ResNet18 training + val/test evaluation script |
+| `scripts/pipeline/stage4_summary.py`, `stage4_audit.py` | Multi-seed summary table + organ audit, 95% patient bootstrap CIs & calibration |
+| `scripts/pipeline/stage5_extract_embeddings.py` | Extracts `512-d` ResNet18 embeddings + logits to `data/embeddings_resnet18_ce.npz` |
+| `scripts/pipeline/stage5_graph_study.py` | Phase 1 controlled spatial graph study (`NodeMLP`, `NodeGCN`, `NodeGATv2`, shuffled edges) |
+| `scripts/pipeline/stage6_train_segmenter.py` | Phase 2 `ResNet18-UNet` training (`fg` + `boundary` + `dist` on MoNuSAC polygons) |
+| `scripts/pipeline/stage6_eval_end_to_end.py` | Phase 2 end-to-end `UNet -> Watershed -> ResNet18 (+ NodeMLP)` evaluation |
+| `scripts/pipeline/stage7_spatial_uncertainty_xai.py` | Phase 4 spatial TME error analysis, 3-seed ensemble uncertainty/OOD & Grad-CAM checks |
+| `scripts/pipeline/stage8_train_bach.py` | Phase 3 BACH 4-class breast tissue `AttnMILTissueNet` 3-seed training + ROI heatmaps |
+| `scripts/pipeline/stage8_bach_fusion.py` | Phase 3 scale+stain harmonized cell graphs, `ROIGATv2`, and late-fusion ablation |
+| `scripts/pipeline/stage9_train_pannuke.py` | Phase 3 PanNuke 5-class neoplastic nucleus classifier (`fold1 -> fold2 -> fold3`) |
 | `src/tissue/` | Phase 3 BACH loader, stratified `280/60/60` split, and `3x4` `224x224` tile bag extractor (`bach.py`) |
 | `src/api/` | Phase 5 FastAPI backend (`pipeline.py`, `app.py`): inference, SQLite cache, Grad-CAM, BACH heatmap, GeoJSON & HTML report |
 | `frontend/` | Phase 5 React + Vite dashboard (`App.jsx`, `styles.css`, built to `frontend/dist/`) |
@@ -152,27 +150,27 @@
 
 ```powershell
 # Run baseline training
-.\venv\Scripts\python.exe stage3_train_baseline.py --loss ce --sampler none --seed 0
+.\venv\Scripts\python.exe scripts\pipeline\stage3_train_baseline.py --loss ce --sampler none --seed 0
 
 # Summarize & audit all checkpoints (organs, 95% bootstrap CIs, calibration)
-.\venv\Scripts\python.exe stage4_summary.py
-.\venv\Scripts\python.exe stage4_audit.py
+.\venv\Scripts\python.exe scripts\pipeline\stage4_summary.py
+.\venv\Scripts\python.exe scripts\pipeline\stage4_audit.py
 
 # Extract embeddings and run Phase 1 controlled spatial graph study
-.\venv\Scripts\python.exe stage5_extract_embeddings.py
-.\venv\Scripts\python.exe stage5_graph_study.py
+.\venv\Scripts\python.exe scripts\pipeline\stage5_extract_embeddings.py
+.\venv\Scripts\python.exe scripts\pipeline\stage5_graph_study.py
 
 # Train Phase 2 nucleus segmenter and run end-to-end evaluation
-.\venv\Scripts\python.exe stage6_train_segmenter.py --epochs 12 --batch-size 8
-.\venv\Scripts\python.exe stage6_eval_end_to_end.py
+.\venv\Scripts\python.exe scripts\pipeline\stage6_train_segmenter.py --epochs 12 --batch-size 8
+.\venv\Scripts\python.exe scripts\pipeline\stage6_eval_end_to_end.py
 
 # Run Phase 4 spatial TME, uncertainty/OOD, and Grad-CAM audit
-.\venv\Scripts\python.exe stage7_spatial_uncertainty_xai.py
+.\venv\Scripts\python.exe scripts\pipeline\stage7_spatial_uncertainty_xai.py
 
 # Phase 3: BACH tissue MIL, PanNuke neoplastic cell classifier, & cell-graph fusion study
-.\venv\Scripts\python.exe stage8_train_bach.py --epochs 12 --batch-size 4 --seeds 42 0 1
-.\venv\Scripts\python.exe stage9_train_pannuke.py --epochs 4 --batch-size 64
-.\venv\Scripts\python.exe stage8_bach_fusion.py
+.\venv\Scripts\python.exe scripts\pipeline\stage8_train_bach.py --epochs 12 --batch-size 4 --seeds 42 0 1
+.\venv\Scripts\python.exe scripts\pipeline\stage9_train_pannuke.py --epochs 4 --batch-size 64
+.\venv\Scripts\python.exe scripts\pipeline\stage8_bach_fusion.py
 
 # Launch Phase 5 web dashboard (serves built React UI + FastAPI at http://127.0.0.1:8000)
 .\venv\Scripts\uvicorn.exe src.api.app:app --host 127.0.0.1 --port 8000

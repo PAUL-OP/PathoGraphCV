@@ -1,5 +1,12 @@
 """Phase 1 controlled spatial graph study: MLP vs GCN vs GATv2 vs shuffled-edge GATv2."""
 
+import sys
+from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
 import json
 import random
 from pathlib import Path

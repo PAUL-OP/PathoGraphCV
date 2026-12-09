@@ -1,4 +1,13 @@
+torch
+torchvision
 numpy
 pandas
 opencv-python
 matplotlib
+pillow
+scipy
+scikit-learn
+fastapi
+uvicorn
+python-multipart
+datasets
